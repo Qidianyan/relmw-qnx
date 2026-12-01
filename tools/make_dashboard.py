@@ -226,14 +226,20 @@ h3{font-size:14px;font-weight:600;margin:16px 0 6px}
 .hint{display:none;font-size:12px;color:var(--ink-2);margin:4px 0 0}
 .hint.show{display:block}
 table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th{white-space:normal;vertical-align:bottom;hyphens:manual;min-width:5.5ch}
-th{font:600 11px/1.2 system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);background:#FBFAF7}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{white-space:normal;vertical-align:bottom;hyphens:manual;min-width:4.5ch}
+th{font:600 10.5px/1.2 system-ui,sans-serif;letter-spacing:.03em;text-transform:uppercase;color:var(--ink-2);background:#FBFAF7}
 td:first-child,th:first-child{text-align:left}
+td.arm,td.wrap-cell{white-space:normal}
+.ci-rng{white-space:nowrap}
 td{font-variant-numeric:tabular-nums}
-td.num,.num{font-family:var(--mono);font-size:12.5px}
+td.num,.num{font-family:var(--mono);font-size:12px}
 tr.me td{font-weight:600}
 td.wrap{white-space:normal;overflow-wrap:anywhere;text-align:left}
+table.compact{font-size:12px}
+table.compact th,table.compact td{padding:6px 4px}
+table.compact th{font-size:10px;letter-spacing:.02em;min-width:0}
+table.compact td.num{font-size:11.5px}
 .bar{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .bar i{display:block;height:8px;border-radius:2px;min-width:1px}
 .bar .track{width:90px;height:8px;background:#EFECE5;border-radius:2px;overflow:hidden}
@@ -252,7 +258,7 @@ footer{max-width:1320px;margin:0 auto;padding:16px 24px 40px;color:var(--ink-2);
 footer p{margin:4px 0}
 .fallback{display:none;margin-top:6px}
 .fallback input{width:min(520px,100%);font:12px var(--mono);padding:6px;border:1px solid var(--line);border-radius:6px}
-.dual{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:16px;align-items:start}
+.dual{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px;align-items:start}
 .rp-cells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .rp-box{border:1px solid var(--line);border-radius:8px;padding:10px;background:#FBFAF7}
 .rp-box.good{border-color:#2F7D4F;background:#F7FAF8}
@@ -369,8 +375,9 @@ def rt_chart_svg(reports, aria):
 
 # ---------------------------------------------------------------- sections
 
-def scroll_table(inner, caption):
-    return (f'<div class="scroll" tabindex="0" role="region" aria-label="{esc(caption)}"><table>{inner}</table></div>'
+def scroll_table(inner, caption, table_cls=""):
+    cls = f' class="{table_cls}"' if table_cls else ""
+    return (f'<div class="scroll" tabindex="0" role="region" aria-label="{esc(caption)}"><table{cls}>{inner}</table></div>'
             f'<p class="hint">Scroll the table sideways to see all columns.</p><p class="cap tcap">{esc(caption)}</p>')
 
 
@@ -388,14 +395,14 @@ def cond_table(arms_data):
         diff_txt = DASH if not num(diff) else f"{diff * 100:+.1f} pp"
         steps = a.get("mean_sim_steps")
         mean0 = steps[0] if isinstance(steps, list) and steps else None
-        rate_txt = pct(a.get("success_rate"))
+        rate_html = esc(pct(a.get("success_rate")))
         if isinstance(a.get("success_ci95"), (list, tuple)):
-            rate_txt += f" ({ci_text(a.get('success_ci95'))})"
+            rate_html += f' <span class="ci-rng">({esc(ci_text(a.get("success_ci95")))})</span>'
         rows.append(
             f'<tr data-arm="{k}"{" class=me" if k == "corr_aware_retry" else ""}>'
-            f'<td><span class="sw" style="background:{ARM_COLOR[k]}"></span> {esc(ARM_LABEL[k])}</td>'
+            f'<td class="arm"><span class="sw" style="background:{ARM_COLOR[k]}"></span>&nbsp;{esc(ARM_LABEL[k])}</td>'
             f'<td class="num">{fmt_int(raw(a, "success"))}/{fmt_int(raw(a, "N"))}</td>'
-            f'<td class="num">{esc(rate_txt)}</td>'
+            f'<td class="num wrap-cell">{rate_html}</td>'
             f'<td class="num">{fmt_int(raw(a, "episodes_with_detected_failure"))}</td>'
             f'<td class="num">{fmt_int(raw(a, "recovered"))}</td>'
             f'<td class="num">{fmt_int(raw(a, "escalated_to_operator"))}</td>'
@@ -478,7 +485,7 @@ def rt_rows(reports):
         dm, cnt = rl.get("deadline_misses"), rl.get("count")
         miss = f"{fmt_int(dm)}/{fmt_int(cnt)}" if num(dm) and num(cnt) else DASH
         per = raw(rep, "period_ns")
-        rows.append(f"<tr><td class='mono'>{esc(os.path.basename(path))}</td><td>{esc(raw(rep, 'platform'))}</td>"
+        rows.append(f"<tr><td class='mono'>{esc(os.path.basename(path))}</td><td class='wrap-cell'>{esc(raw(rep, 'platform'))}</td>"
                     f"<td>{esc(raw(rep, 'sched'))}</td><td class='num'>{us_of(per)} µs</td>"
                     f"<td class='num'>{fmt_int(raw(rep, 'episodes'))}</td>"
                     f"<td class='num'>{us_of(rl.get('p50_ns'))}</td><td class='num'>{us_of(rl.get('p99_ns'))}</td>"
@@ -657,16 +664,17 @@ def splus_section(splus_summary, replay_data, host_reports, qnx_reports):
             sh_p = fmt_int(a.get("total_shield_interventions"))
             r_html.append(
                 f'<tr{" class=me" if k == "corr_aware_retry" else ""}>'
-                f'<td><span class="sw" style="background:{ARM_COLOR[k]}"></span> {esc(ARM_LABEL[k])}</td>'
+                f'<td class="arm"><span class="sw" style="background:{ARM_COLOR[k]}"></span>&nbsp;{esc(ARM_LABEL[k])}</td>'
                 f'<td class="num">{fmt_int(a.get("success"))}/{fmt_int(a.get("N"))}</td>'
-                f'<td class="num">{esc(zr_txt)} ({fmt_int(a.get("zero_intrusion_episodes"))}/{fmt_int(a.get("N"))})</td>'
+                f'<td class="num wrap-cell">{esc(zr_txt)} <span class="ci-rng">({fmt_int(a.get("zero_intrusion_episodes"))}/{fmt_int(a.get("N"))})</span></td>'
                 f'<td class="num">{sh_p}</td>'
                 f'<td class="num">{esc(fmt_p(vs.get("mcnemar_p")))}</td></tr>'
             )
         out.append('<div style="margin-top:12px">' + scroll_table(
             head + "".join(r_html),
             "Real trained 2-layer MLP (8→32→32→2, 1,410 params, FP32 & Q12 int16) on surgical/pharmacy medical_vial "
-            "fixture (N=100 paired seeds): relmw achieves 100.0% No-Go Zone zero-intrusion rate and rescues correlated neural failures.") + '</div>')
+            "fixture (N=100 paired seeds): relmw achieves 100.0% No-Go Zone zero-intrusion rate and rescues correlated neural failures.",
+            table_cls="compact") + '</div>')
     out.append('</div></div></section>')
     return "".join(out)
 
