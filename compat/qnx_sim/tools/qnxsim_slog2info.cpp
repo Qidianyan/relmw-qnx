@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // QNX API simulation on Linux, not QNX.
 // qnxsim_slog2info [-b BUFFER_SET]: prints what the simulated slog2 subset wrote (<QNXSIM_ROOT>/slog2/<set>.log).

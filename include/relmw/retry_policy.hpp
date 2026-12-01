@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Retry policies: NaiveRetry (rollback + replay) and CorrelationAwareRetry (failure library).
 #pragma once

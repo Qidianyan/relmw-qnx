@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Minimal dependency-free test harness (so the test suite also builds with q++ for QNX).
 #pragma once

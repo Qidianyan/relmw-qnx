@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 #
 # relmw: least-privilege security policy for QNX SDP 8.0 (security policy language,

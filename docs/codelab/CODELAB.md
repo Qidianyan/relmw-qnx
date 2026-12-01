@@ -80,7 +80,7 @@ flowchart LR
 | `compat/qnx_sim/` | User-space QNX 8.0 API rehearsal (`-DRELMW_QNX_SIM=ON`): compiles and executes `src/platform/qnx/*.cpp` on POSIX hosts (explicitly labelled as simulation, never QNX timing) | POSIX |
 | `apps/` | `relmw_supervisor`, `relmw_robotd`, `relmw_bench`, `relmw_ham_setup` | Via platform layer |
 
-### 1.2 Clone, Compile (`-Wall -Wextra -Werror`) & Run All 39 Test Suites
+### 1.2 Clone, Compile (`-Wall -Wextra -Werror`) & Run All Test Suites (39 Direct / 40 CMake CTest)
 Run the zero-dependency direct builder (compiles both `build-host` and `build-sim` with `-std=c++17 -O2 -Wall -Wextra -Werror`):
 
 ```bash
@@ -299,7 +299,7 @@ Real measured output (`results/host_splus/summary.json`, `TinyMLPPolicy` FP32, `
 | Nominal | `corr_aware_retry` (`relmw-qnx`) | **`100/100`** (`96.3–100.0%`) | **`100/100` (`100.0%`)** | **`0`** | `3,372` | **`+6.55 mm`** | `100.80` |
 | Field Faults | `single_pass` (no shield) | `77/100` (`67.8–84.2%`) | `1/100` (`1.0%`) | `762` | `0` | `-41.91 mm` | `123.65` |
 | Field Faults | `naive_retry` (no shield) | `78/100` (`68.9–85.0%`, `p = 1.0`) | `0/100` (`0.0%`) | **`1,345`** *(1.77× worse)* | `0` | `-41.91 mm` | `279.11` |
-| Field Faults | **`corr_aware_retry` (`relmw-qnx`)** | **`92/100`** (**`+15.0 pp`**, McNemar **`p = 0.000275`**) | **`100/100` (`100.0%`)** | **`0`** | **`7,262`** | **`+3.00 mm`** | **`206.16`** (−26.1% vs naive) |
+| Field Faults | **`corr_aware_retry` (`relmw-qnx`)** | **`93/100`** (**`+16.0 pp`**, McNemar **`p = 0.000145`**) | **`100/100` (`100.0%`)** | **`0`** | **`6,662`** | **`+3.00 mm`** | **`201.84`** (−27.7% vs naive) |
 
 *(Classic `ScriptedPushPolicy` baseline in `results/host_linux/summary.json`: Field `78/100 -> 80/100 -> 98/100`, `+20.0 pp`, exact McNemar `p = 1.91e-6`, `0` verifier false positives.)*
 
@@ -309,7 +309,7 @@ Real measured output (`results/host_splus/summary.json`, `TinyMLPPolicy` FP32, `
 ./build-host/test_nn_policy
 ```
 
-- **PASS criteria:** `test_safety_shield` (`6 cases, 0 failed`: NaN/Inf interception, kinematic clamping, circular + polygonal CBF tangential sliding, **2,000 adversarial rays with 0 penetrations**) and `test_nn_policy` (`4 cases, 0 failed`: FP32/Q12 parity, `77 -> 78 -> 92` paired uplift, `0/100` intrusions, 642-frame binary replay integrity).
+- **PASS criteria:** `test_safety_shield` (`7 cases, 0 failed`: NaN/Inf interception, post-CBF kinematic clamping, circular + polygonal CBF tangential sliding, **2,000 adversarial rays with 0 penetrations**) and `test_nn_policy` (`4 cases, 0 failed`: FP32/Q12 parity, `77 -> 78 -> 93` paired uplift, `0/100` intrusions, monotonic binary replay integrity).
 
 ---
 
@@ -341,7 +341,8 @@ resmgr_attach(impl_->dpp, &rattr, "/dev/relmw/ctl",    _FTYPE_ANY, 0, &connect_f
 
 Notice two QNX 8.0 security and consistency details in `qnx_resmgr.cpp`:
 1. **Offset-0 atomic snapshot:** `relmw_io_read()` refreshes `snap_status` / `snap_events` only when `ocb->offset == 0`, so multi-chunk `cat` reads never see torn state.
-2. **Message-length validation:** Before `resmgr_msgget()`, `relmw_io_write()` checks `nbytes > (size_t)ctp->info.srcmsglen - (size_t)ctp->offset - sizeof(io_write_t)` and rejects forged short messages with `EBADMSG`.
+2. **Overflow-safe message-length validation:** Before `resmgr_msgget()`, `relmw_io_write()` rejects negative or header-short `srcmsglen` (`ctp->info.srcmsglen < offset + sizeof(io_write_t)`) to prevent unsigned underflow, then validates `nbytes > srcmsglen - offset - sizeof(io_write_t)` with `EBADMSG`.
+   Also publishes 128-B UDP telemetry via `--telemetry-udp HOST:PORT` (`TelemetryRing` + non-blocking `sendto`) to `tools/ros2_qnx_bridge.py` (`/relmw/diagnostics` and `/relmw/pose`).
 
 ### 4.2 Process-Isolated Robot Driver: `/dev/robot0` (`src/platform/qnx/qnx_robot_link.cpp`)
 Instead of linking the robot driver into the supervisor address space, `apps/relmw_robotd.cpp` runs as an isolated process exposing `/dev/robot0` via fixed-size synchronous `_IO_MSG` frames (`MsgSend` / `MsgReply`):
@@ -550,19 +551,19 @@ file build-qnx-aarch64le/relmw_supervisor   # ELF 64-bit LSB executable, ARM aar
 | `resmgr_attach()` fails with `EPERM` | Non-root process lacks `PROCMGR_AID_PATHSPACE` | Run as `root` on `mkqnximage` quickstart OR grant `nonroot` + `pathspace` in `relmw_secpol.txt` |
 | `io_read` never fires for `cat` on QNX 8.0 | Only `io_funcs.read` set; 64-bit clients issue `_IO_READ64` | Wire both `io_funcs.read` and `io_funcs.read64` (and `write`/`write64`) |
 | `ham_attach_self` runs but hangs are never killed | Heartbeat alone does nothing without a HAM condition | Register `CONDHBEATMISSEDHIGH` with `ham_action_execute` calling full path `/system/bin/slay -f -9 -m pid <pid>` |
-| `AF_UNIX` path truncated in host/sim tests on macOS | `sockaddr_un.sun_path` is 104 bytes on Darwin | Export `TMPDIR=/tmp` (already handled automatically in `scripts/build_direct.sh`) |
+| `AF_UNIX` path truncated in host/sim tests on macOS | `sockaddr_un.sun_path` is 104 bytes on Darwin | E2E scripts (`test_sim_e2e.sh`, `test_robotd_e2e.sh`) automatically allocate short `/tmp/relmw_*` dirs with cleanup |
 
 ### Verification Checkpoint 6 (Final End-to-End Sign-Off)
-Run the complete offline verification suite (builds POSIX + `RELMW_QNX_SIM`, runs all 39 tests + S+ benchmark + regenerates the offline dashboard):
+Run the complete offline verification suite (builds POSIX + `RELMW_QNX_SIM`, runs all 39 direct suites + S+ benchmark + regenerates dashboard, or run CMake + `ctest` for all **40/40** suites incl. `test_dashboard_browser`):
 
 ```bash
 CXX=clang++ bash scripts/run_qnx80_evidence_pack.sh --host-verify
 ```
 
 - **PASS criteria:**
-  - `22/22` Host tests PASS + `17/17` `QNX_SIM` tests PASS (**39/39 total**, `0 warnings`).
-  - `results/host_splus/summary.json` confirms `corr_aware_retry = 92/100` (`+15.0 pp`, `p = 0.000275`), `zero_intrusion_episodes = 100/100 (100.0%)`, `total_zone_intrusions = 0`, `min_clearance_m = +0.003 m`.
-  - `tools/secpol_lint.py` passes `21/21` checks and `tools/test_make_dashboard.py` passes `17/17` checks (including zero external requests and zero blue/cyan/purple HSV pixels).
+  - `22/22` Host + `17/17` `QNX_SIM` direct suites PASS (**39/39** via `build_direct.sh`), and **`23/23` Host + `17/17` `QNX_SIM` = `40/40` CMake CTest PASS (`0 warnings`)**.
+  - `results/host_splus/summary.json` confirms `corr_aware_retry = 93/100` (`+16.0 pp`, `p = 0.000145`), `zero_intrusion_episodes = 100/100 (100.0%)`, `total_zone_intrusions = 0`, `total_shield_interventions = 6,662`, `min_clearance_m = +0.003 m`.
+  - `tools/secpol_lint.py` passes `21/21` checks, `tools/test_ros2_bridge.py` passes `4/4` checks, and `tools/test_make_dashboard.py` passes `18/18` checks (100.0% histogram mass, zero external requests, and zero blue/cyan/purple HSV pixels).
 
 ---
 

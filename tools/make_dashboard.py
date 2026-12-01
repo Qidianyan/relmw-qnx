@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 """Build the one-page results dashboard (docs/dashboard.html).
 
@@ -34,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICON_DIR = os.path.join(ROOT, "tools", "dashboard_assets", "phosphor", "regular")
 
 DASH = "–"  # printed when an optional key is missing
-QNX_PENDING = "【待 QNX 实测】 (pending first run on QNX 8.0 in QEMU)"
+QNX_PENDING = "Pending QNX SDP 8.0 target execution (QEMU x86_64 / hardware) — host & RELMW_QNX_SIM baselines only"
 SIM_LABEL = "QNX API simulation on Linux, not QNX"
 TITLE = "relmw-qnx — reliability supervisor results"
 
@@ -570,35 +570,108 @@ def decode_replay_bin(bin_path):
 
 
 def microkernel_hist_svg(reports):
-    """Right-screen QNX 8.0 / Host 1 kHz microkernel pulse, _IO_MSG IPC & 0-alloc latency distribution SVG."""
-    rl = (reports[0][1].get("release_latency") or {}) if reports else {}
-    p50 = (rl.get("p50_ns") or 60400) / 1000.0
-    p99 = (rl.get("p99_ns") or 262100) / 1000.0
-    p999 = (rl.get("p999_ns") or 655000) / 1000.0
-    mx = (rl.get("max_ns") or 3138500) / 1000.0
-    # Deterministic log-bin density derived from measured quantile anchors
-    bins = [
-        ("<15 µs", 14), ("15–30 µs", 26), ("30–60 µs", 68), ("60–120 µs", 52),
-        ("120–250 µs", 21), ("250–500 µs", 8), (">500 µs", 2),
-    ]
+    """Right-screen exact 100.0%-mass 1 kHz release latency distribution SVG from measured JSON."""
+    label, rep = reports[0] if reports else ("host", {})
+    rl = (rep.get("release_latency") or {}) if isinstance(rep, dict) else {}
+    count = max(1, int(rl.get("count") or 1))
+    p50 = (rl.get("p50_ns") or 0) / 1000.0
+    p99 = (rl.get("p99_ns") or p50) / 1000.0
+    p999 = (rl.get("p999_ns") or p99) / 1000.0
+    mx = (rl.get("max_ns") or p999) / 1000.0
+    mn = (rl.get("min_ns") or 0) / 1000.0
+    deadline_us = (rl.get("deadline_ns") or 500000) / 1000.0
+    misses = max(0, min(count, int(rl.get("deadline_misses") or 0)))
+
+    # Distinguish true QNX target runs from QNX_SIM and Host POSIX timer baselines without false IPC labels.
+    plat_lo = str(rep.get("platform") or "").lower() if isinstance(rep, dict) else ""
+    is_sim_path = ("simulation" in plat_lo) or ("not qnx" in plat_lo)
+    is_qnx_path = ("qnx" in plat_lo) and (not is_sim_path)
+    if is_qnx_path:
+        title = "QNX 8.0 Pulse + _IO_MSG Release Distribution"
+    elif is_sim_path:
+        title = "QNX API Simulation Release Distribution"
+    else:
+        title = "Host POSIX 1 kHz Release Distribution"
+
+    fixed_labels = ["<15 µs", "15–30 µs", "30–60 µs", "60–120 µs", "120–250 µs", "250–500 µs", ">500 µs"]
+    raw_bins = rep.get("release_bins") if isinstance(rep, dict) else None
+    bins = []  # list of (label, pct_float, is_over_budget, is_warn_budget)
+    if isinstance(raw_bins, list) and len(raw_bins) == 7 and sum(int(x) for x in raw_bins) > 0:
+        tot = sum(max(0, int(x)) for x in raw_bins)
+        exact_bps = [max(0, int(x)) * 10000.0 / tot for x in raw_bins]
+        floored = [int(v) for v in exact_bps]
+        rem = 10000 - sum(floored)
+        order = sorted(range(7), key=lambda idx: exact_bps[idx] - floored[idx], reverse=True)
+        for idx in order[:rem]:
+            floored[idx] += 1
+        for i, bps in enumerate(floored):
+            bins.append((fixed_labels[i], bps / 100.0, i == 6, i == 5))
+        subtitle = f"7-bin n={count:,} (Σ=100.0%)"
+    else:
+        # Derive exact non-overlapping CDF intervals strictly from reported quantiles + deadline misses.
+        miss_pct = min(100.0, max(0.0, 100.0 * misses / count))
+        points = [("p50", p50, 50.0), ("p99", p99, 99.0), ("budget", deadline_us, 100.0 - miss_pct)]
+        if misses > 0:
+            points.append(("max", max(mx, deadline_us + 0.1), 100.0))
+        else:
+            # All samples <= budget
+            points[-1] = ("max", max(mx, p99), 100.0)
+        # Sort boundaries monotonically by cumulative probability while preserving deadline split.
+        anchors = []
+        if deadline_us > p99:
+            anchors = [
+                (f"{mn:.0f}–{p50:.0f} µs", 50.0, False, False),
+                (f"{p50:.0f}–{p99:.0f} µs", 49.0, False, False),
+                (f"{p99:.0f}–{deadline_us:.0f} µs", max(0.0, 1.0 - miss_pct), False, True),
+                (f">{deadline_us:.0f} µs", miss_pct, True, False),
+            ]
+        elif deadline_us > p50:
+            under_p50_to_dl = max(0.0, 50.0 - miss_pct)
+            anchors = [
+                (f"{mn:.0f}–{p50:.0f} µs", 50.0, False, False),
+                (f"{p50:.0f}–{deadline_us:.0f} µs", under_p50_to_dl, False, True),
+                (f">{deadline_us:.0f} µs", miss_pct, True, False),
+            ]
+        else:
+            anchors = [
+                (f"≤{deadline_us:.0f} µs", max(0.0, 100.0 - miss_pct), False, True),
+                (f">{deadline_us:.0f} µs", miss_pct, True, False),
+            ]
+        # Round in basis points (0.01%) so displayed values strictly sum to 100.00%.
+        exact_bps = [p * 100.0 for _, p, _, _ in anchors]
+        floored = [int(v) for v in exact_bps]
+        rem = 10000 - sum(floored)
+        order = sorted(range(len(anchors)), key=lambda idx: exact_bps[idx] - floored[idx], reverse=True)
+        for idx in order[:rem]:
+            floored[idx] += 1
+        for (lbl_i, _, over_b, warn_b), bps in zip(anchors, floored):
+            bins.append((lbl_i, bps / 100.0, over_b, warn_b))
+        subtitle = f"CDF mass n={count:,} (Σ=100.0%)"
+
     W, H = 520, 235
-    out = [f'<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-label="1 kHz pulse release &amp; IPC latency histogram">']
+    out = [f'<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-label="1 kHz release latency distribution summing to 100%">']
     out.append('<rect x="0" y="0" width="520" height="235" rx="8" fill="#FBFAF7" stroke="#E3E0D8"/>')
-    out.append('<text x="14" y="22" font-size="12" font-weight="600" fill="#16181D">1 kHz Pulse + _IO_MSG IPC Release Distribution</text>')
-    out.append(f'<text class="t-num" x="506" y="22" font-size="11" text-anchor="end" fill="#2F7D4F">0 heap allocs / tick</text>')
-    bx0, bw, gap, base_y, max_h = 22, 58, 10, 178, 122
-    for i, (lbl, hpct) in enumerate(bins):
+    out.append(f'<text x="14" y="22" font-size="11.5" font-weight="600" fill="#16181D">{esc(title)}</text>')
+    out.append('<text class="t-num" x="506" y="22" font-size="10.5" text-anchor="end" fill="#2F7D4F">0 allocs/tick · Σ 100.0%</text>')
+    n_bars = len(bins)
+    bx0, gap, base_y, max_h = 22, 10, 178, 118
+    bw = (520 - 2 * bx0 - (n_bars - 1) * gap) / max(1, n_bars)
+    peak_pct = max([p for _, p, _, _ in bins] + [1.0])
+    deadline_x = None
+    for i, (lbl, hpct, over_b, warn_b) in enumerate(bins):
         x = bx0 + i * (bw + gap)
-        bh = max(4.0, max_h * (hpct / 72.0))
-        col = "#B42318" if i == 6 else ("#9A6700" if i == 5 else ("#2F7D4F" if i <= 2 else "#C2410C"))
-        out.append(f'<rect x="{x}" y="{base_y - bh:.1f}" width="{bw}" height="{bh:.1f}" rx="3" fill="{col}"/>')
-        out.append(f'<text class="t-num" x="{x + bw / 2:.1f}" y="{base_y - bh - 5:.1f}" font-size="10.5" text-anchor="middle" fill="#524E46">{hpct}%</text>')
+        bh = 3.0 if hpct <= 0.0 else max(4.0, max_h * (hpct / peak_pct))
+        col = "#B42318" if over_b else ("#9A6700" if warn_b else ("#2F7D4F" if hpct >= 20.0 else "#C2410C"))
+        if over_b and deadline_x is None:
+            deadline_x = x - gap * 0.5
+        out.append(f'<rect x="{x:.1f}" y="{base_y - bh:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="3" fill="{col}"/>')
+        pct_txt = f"{hpct:.2f}%" if abs(hpct - round(hpct, 1)) > 1e-6 else f"{hpct:.1f}%"
+        out.append(f'<text class="t-num" x="{x + bw / 2:.1f}" y="{base_y - bh - 5:.1f}" font-size="10.5" text-anchor="middle" fill="#524E46">{pct_txt}</text>')
         out.append(f'<text class="t-num" x="{x + bw / 2:.1f}" y="195" font-size="10" text-anchor="middle" fill="#524E46">{esc(lbl)}</text>')
-    # Deadline marker between 250-500 and >500
-    dx = bx0 + 6 * (bw + gap) - 5
-    out.append(f'<line x1="{dx}" y1="36" x2="{dx}" y2="182" stroke="#B42318" stroke-dasharray="4 3"/>')
-    out.append(f'<text x="{dx - 4}" y="46" font-size="10" text-anchor="end" fill="#B42318">500 µs budget</text>')
-    out.append(f'<text class="t-num" x="14" y="220" font-size="11" fill="#524E46">Measured quantiles: p50={p50:.1f} µs · p99={p99:.1f} µs · p99.9={p999:.1f} µs · max={mx:.1f} µs</text>')
+    if deadline_x is not None:
+        out.append(f'<line x1="{deadline_x:.1f}" y1="36" x2="{deadline_x:.1f}" y2="182" stroke="#B42318" stroke-dasharray="4 3"/>')
+        out.append(f'<text x="{deadline_x - 4:.1f}" y="46" font-size="10" text-anchor="end" fill="#B42318">{deadline_us:.0f} µs budget ({misses}/{count})</text>')
+    out.append(f'<text class="t-num" x="14" y="220" font-size="10" fill="#524E46">{esc(subtitle)} · p50={p50:.1f} · p99={p99:.1f} · p99.9={p999:.1f} · max={mx:.1f} µs</text>')
     out.append("</svg>")
     return "".join(out)
 
@@ -613,16 +686,16 @@ def splus_section(splus_summary, replay_data, host_reports, qnx_reports):
 
     # Left screen: Dual-cell real binary trajectory replay
     out.append('<div class="card">')
-    out.append('<h3>Left Screen · Surgical No-Go Zone &amp; Driver Crash Self-Healing (128-B Binary Replay)</h3>')
+    out.append('<h3>Left Screen · Surgical No-Go Zone &amp; Simulated IPC Drop Replay (128-B Binary)</h3>')
     out.append('<div class="rp-cells">'
                '<div class="rp-box bad"><div class="rp-head"><span>Naive Retry (Unshielded MLP)</span>'
                '<span class="badge err" id="rp-b1">No-Go Intrusion</span></div>'
                '<svg id="rp-svg-naive" class="chart" viewBox="-260 -210 520 420" role="img" '
                'aria-label="Unshielded Naive Retry trajectory hitting surgical No-Go Zone"></svg></div>'
-               '<div class="rp-box good"><div class="rp-head"><span>relmw-qnx (1 kHz Simplex + HAM)</span>'
+               '<div class="rp-box good"><div class="rp-head"><span>relmw-qnx (1 kHz Simplex Shield)</span>'
                '<span class="badge ok" id="rp-b2">0.0 mm Intrusion</span></div>'
                '<svg id="rp-svg-mw" class="chart" viewBox="-260 -210 520 420" role="img" '
-               'aria-label="relmw-qnx 1 kHz Simplex Safety Shield tangential slide and driver reconnect"></svg></div>'
+               'aria-label="relmw-qnx 1 kHz Simplex Safety Shield tangential slide and link reconnect"></svg></div>'
                '</div>')
     out.append('<div class="rp-bar">'
                '<button class="btn primary" type="button" id="rp-play">Pause</button>'
@@ -636,18 +709,18 @@ def splus_section(splus_summary, replay_data, host_reports, qnx_reports):
                '<div><span>Active Strategy</span><b id="tk-strat">first_try</b></div>'
                '<div><span>Simplex Pulses</span><b id="tk-sh">0 interventions</b></div>'
                '<div><span>Surgical Clearance</span><b id="tk-clr">+0.0 mm</b></div>'
-               '<div><span>Driver /dev/robot0</span><b id="tk-rc">connected (0 drops)</b></div>'
-               '<div><span>Tick Compute</span><b id="tk-lat">2.6 µs (0 alloc)</b></div>'
+               '<div><span>IPC Transport</span><b id="tk-rc">link healthy (0 drops)</b></div>'
+               '<div><span>Tick Compute</span><b id="tk-lat">measured µs (0 alloc)</b></div>'
                '</div>')
     out.append('<p class="cap">Decoded directly from 128-byte IEEE CRC-32 binary <span class="mono">TelemetryFrame</span> '
                'records (<span class="mono">replay_showcase.bin</span>): amber dashed circle &amp; quad mark surgical '
                'No-Go Virtual Fixtures; crimson marks unshielded collision; terracotta/forest marks 1 kHz CBF boundary slide '
-               '+ mid-episode <span class="mono">kill -9 relmw_robotd</span> reconnect.</p>')
+               '+ Host-sim IPC link drop &amp; reconnect (live QNX HAM restart runs on target).</p>')
     out.append('</div>')
 
-    # Right screen: QNX 8.0 Microkernel Histogram + S+ Tiny-MLP & Safety Shield benchmark table
+    # Right screen: Exact 100.0% Release Histogram + S+ Tiny-MLP & Safety Shield benchmark table
     out.append('<div class="card">')
-    out.append('<h3>Right Screen · Microkernel Pulse / IPC Histogram &amp; S+ Neural Policy Benchmark</h3>')
+    out.append('<h3>Right Screen · 1 kHz Release Distribution (100.0% Mass) &amp; S+ Benchmark</h3>')
     out.append(microkernel_hist_svg(reps))
     if isinstance(splus_summary, dict):
         f_cond = (splus_summary.get("conditions") or {}).get("field") or {}
@@ -976,15 +1049,15 @@ if (D.replay && D.replay.relmw && D.replay.relmw.length && document.getElementBy
     }
     if (cm) {
       var b2 = document.getElementById('rp-b2');
-      if (cm.flags & 8) { b2.className = 'badge err'; b2.textContent = 'kill -9 robotd!'; }
-      else if (cm.flags & 16) { b2.className = 'badge warn'; b2.textContent = 'HAM RECONNECTED'; }
+      if (cm.flags & 8) { b2.className = 'badge err'; b2.textContent = 'IPC LINK LOST'; }
+      else if (cm.flags & 16) { b2.className = 'badge warn'; b2.textContent = 'LINK RECONNECTED'; }
       else if (cm.flags & 2) { b2.className = 'badge warn'; b2.textContent = 'CBF SLIDE (' + cm.sh_n + ')'; }
       else { b2.className = 'badge ok'; b2.textContent = 'SAFE · ' + cm.strat; }
       document.getElementById('tk-seq').textContent = 'seq=' + cm.seq + ' · ' + cm.crc;
       document.getElementById('tk-strat').textContent = cm.sub + ' · ' + cm.strat;
       document.getElementById('tk-sh').textContent = cm.sh_n + ' pulses';
       document.getElementById('tk-clr').textContent = (cm.clr_mm >= 0 ? '+' : '') + cm.clr_mm + ' mm';
-      document.getElementById('tk-rc').textContent = cm.rc_n ? ('HAM recovered x' + cm.rc_n) : 'healthy (/dev/robot0)';
+      document.getElementById('tk-rc').textContent = cm.rc_n ? ('IPC recovered x' + cm.rc_n) : 'link healthy';
       document.getElementById('tk-lat').textContent = cm.comp_us + ' µs (0 alloc)';
     }
   }

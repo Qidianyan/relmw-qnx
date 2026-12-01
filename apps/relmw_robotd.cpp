@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // relmw_robotd: the robot driver process (checklist C6). It owns the robot (the deterministic 2-D
 // push simulator) and the "overhead camera" ground truth, and answers fixed-size request/reply

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 """Tests for tools/llm_assist.py (registered in ctest as test_llm_assist).
 

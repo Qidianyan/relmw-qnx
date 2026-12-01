@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 # Direct zero-CMake compiler + test runner for POSIX host (build-host) and QNX API simulation (build-sim).
 # Compiles every translation unit with -std=c++17 -O2 -Wall -Wextra -Werror (zero warnings tolerated).
@@ -80,6 +80,7 @@ build_and_test_host() {
     "$CXX" "${CXXFLAGS[@]}" -Iinclude -c "$s" -o "$o"
     plat_objs+=("$o")
   done
+  rm -f "$B/librelmw_core.a" "$B/librelmw_platform.a"
   ar rcs "$B/librelmw_core.a" "${core_objs[@]}"
   ar rcs "$B/librelmw_platform.a" "${plat_objs[@]}" "${core_objs[@]}"
 
@@ -132,6 +133,7 @@ build_and_test_sim() {
   local sim_defs=(-D__QNX__ -DRELMW_QNX_SIM=1)
 
   "$CXX" "${CXXFLAGS[@]}" "${sim_defs[@]}" "${sim_inc[@]}" -c compat/qnx_sim/src/qnx_sim.cpp -o "$B/obj/qnx_sim.o"
+  rm -f "$B/libqnx_sim.a"
   ar rcs "$B/libqnx_sim.a" "$B/obj/qnx_sim.o"
 
   for tool in qnxsim_io qnxsim_slog2info; do
@@ -150,6 +152,7 @@ build_and_test_sim() {
     "$CXX" "${CXXFLAGS[@]}" "${sim_defs[@]}" -Iinclude "${sim_inc[@]}" -c "$s" -o "$o"
     qnx_objs+=("$o")
   done
+  rm -f "$B/librelmw_core.a" "$B/librelmw_platform.a"
   ar rcs "$B/librelmw_core.a" "${core_objs[@]}"
   ar rcs "$B/librelmw_platform.a" "${qnx_objs[@]}" "${core_objs[@]}"
 

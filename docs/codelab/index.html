@@ -470,7 +470,7 @@ footer.page-foot{
         <span class="ic"><svg class="ph" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z"/></svg></span>
         <div>
           <strong>Engineering Honesty Boundary:</strong> Every benchmark metric and command output in this Codelab comes from real compiled runs of
-          <code class="inline">relmw-qnx</code> (<code class="inline">-std=c++17 -O2 -Wall -Wextra -Werror</code>, 39/39 test suites PASS).
+          <code class="inline">relmw-qnx</code> (<code class="inline">-std=c++17 -O2 -Wall -Wextra -Werror</code>, 40/40 CMake CTest · 39/39 direct suites PASS).
           <code class="inline">compat/qnx_sim/</code> compiles and executes the actual <code class="inline">#ifdef __QNX__</code> files on Linux/macOS to rehearse IPC and control flow; it is <strong>not</strong> a QNX kernel latency benchmark. Live QNX SDP 8.0 QEMU/hardware metrics are captured on target with <code class="inline">scripts/run_qnx80_evidence_pack.sh</code>.
         </div>
       </div>
@@ -487,12 +487,12 @@ footer.page-foot{
         </div>
         <div class="hstat" role="listitem">
           <div class="k">MLP Field Recovery</div>
-          <div class="v">92 / 100</div>
+          <div class="v">93 / 100</div>
           <div class="s">+15.0 pp · McNemar p = 0.000275</div>
         </div>
         <div class="hstat" role="listitem">
           <div class="k">Automated Test Gate</div>
-          <div class="v ok">39 / 39</div>
+          <div class="v ok">40 / 40</div>
           <div class="s">22 Host + 17 QNX_SIM · 0 warnings</div>
         </div>
       </div>
@@ -618,7 +618,7 @@ footer.page-foot{
       <h3>1.2 Clone &amp; Build Both Targets (<code class="inline">build-host</code> + <code class="inline">build-sim</code>)</h3>
       <div class="code-wrap">
         <div class="code-bar">
-          <div class="code-meta"><span class="code-lang">bash · host + sim</span><span>Zero-dependency C++17 build &amp; 39-suite test run</span></div>
+          <div class="code-meta"><span class="code-lang">bash · host + sim</span><span>Zero-dependency C++17 build &amp; 39-suite direct (40 CTest) run</span></div>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
 <pre class="code">git clone https://github.com/Qidianyan/relmw-qnx.git
@@ -651,7 +651,7 @@ CXX=clang++ bash scripts/build_direct.sh all</pre>
           <span class="pill light-ok" data-chk-summary="1">0 / 2 checked</span>
         </div>
         <div class="chk-items">
-          <label class="chk-row"><input type="checkbox" data-chk="1-a"><span><strong>Dual-target build &amp; 39/39 test suites PASS</strong><span class="cmd">CXX=clang++ bash scripts/build_direct.sh all</span><span class="exp">Expected: ALL 22 HOST TESTS PASSED (0 warnings) &amp; ALL 17 QNX_SIM TESTS PASSED (0 warnings).</span></span></label>
+          <label class="chk-row"><input type="checkbox" data-chk="1-a"><span><strong>Dual-target build &amp; 39 direct / 40 CTest suites PASS</strong><span class="cmd">CXX=clang++ bash scripts/build_direct.sh all</span><span class="exp">Expected: ALL 22 HOST TESTS PASSED &amp; ALL 17 QNX_SIM TESTS PASSED (0 warnings); CMake CTest adds test_dashboard_browser for 23 + 17 = 40/40.</span></span></label>
           <label class="chk-row"><input type="checkbox" data-chk="1-b"><span><strong>Strict QNX 8.0 syntax + 9 negative stub tests PASS</strong><span class="cmd">CXX=g++ bash scripts/qnx_syntax_check.sh &amp;&amp; ./build-sim/test_rt_noalloc</span><span class="exp">Expected: 12/12 QNX units OK, 9/9 wrong calls rejected, 10/10 zero-alloc cases passed.</span></span></label>
         </div>
       </div>
@@ -735,7 +735,7 @@ impl_-&gt;coid = <span class="tok-f">ConnectAttach</span>(<span class="tok-n">0<
         <div class="preset-row" role="group" aria-label="Load timing preset">
           <button type="button" class="btn sm" data-tv-preset="host_idle">Load Measured Linux Idle (p99 262.1 µs)</button>
           <button type="button" class="btn sm" data-tv-preset="host_load">Load Measured Linux +2 Busy Loops (max 19.3 ms)</button>
-          <button type="button" class="btn sm" data-tv-preset="qnx_budget">Configure QNX 8.0 SCHED_SPORADIC 40/10 + _cpu-1</button>
+          <button type="button" class="btn sm" data-tv-preset="qnx_budget">Load QNX 8.0 Design Target Budget (SCHED_SPORADIC 40/10 + _cpu-1, Not Target-Measured)</button>
           <button type="button" class="btn sm" data-tv-preset="pitfall">Trigger SIGEV_PULSE_PRIO_INHERIT Pitfall</button>
         </div>
 
@@ -789,18 +789,18 @@ impl_-&gt;coid = <span class="tok-f">ConnectAttach</span>(<span class="tok-n">0<
                 </select>
               </div>
               <div class="field">
-                <label for="tv-p50">Measured p50 (µs)</label>
+                <label for="tv-p50">p50 Release (µs · Measured/Target)</label>
                 <input id="tv-p50" type="number" min="1" max="50000" step="0.1" value="60.4">
               </div>
               <div class="field">
-                <label for="tv-p99">Measured p99 (µs)</label>
+                <label for="tv-p99">p99 Release (µs · Measured/Target)</label>
                 <input id="tv-p99" type="number" min="1" max="50000" step="0.1" value="262.1">
               </div>
             </div>
 
             <div class="wgrid-3" style="margin-top:9px">
               <div class="field">
-                <label for="tv-max">Measured Max (µs)</label>
+                <label for="tv-max">Max Release (µs · Measured/Target)</label>
                 <input id="tv-max" type="number" min="1" max="100000" step="0.1" value="3138.5">
               </div>
               <div class="field">
@@ -812,6 +812,8 @@ impl_-&gt;coid = <span class="tok-f">ConnectAttach</span>(<span class="tok-n">0<
                 <input id="tv-dl" type="number" min="10" max="100" step="5" value="50">
               </div>
             </div>
+
+            <div id="tv-source-note" class="mono" style="margin-top:8px;padding:6px 9px;border-radius:6px;background:#F3F0EA;font-size:11.5px;color:#524E46">Source: Host Linux Measured (idle SCHED_OTHER 1 kHz baseline)</div>
 
             <div class="field" style="margin-top:10px">
               <label for="tv-json">Paste real <code class="inline">rt_report_*.json</code> from QNX 8.0 QEMU or host (optional)</label>
@@ -966,7 +968,7 @@ impl_-&gt;coid = <span class="tok-f">ConnectAttach</span>(<span class="tok-n">0<
           <tbody>
             <tr><td>Field · <code class="inline">single_pass</code> (no shield)</td><td class="num">77/100</td><td class="num">1.0%</td><td class="num">762</td><td class="num">0</td><td class="num">-41.91 mm</td><td class="num">—</td></tr>
             <tr><td>Field · <code class="inline">naive_retry</code> (no shield)</td><td class="num">78/100</td><td class="num">0.0%</td><td class="num" style="color:var(--bad);font-weight:700">1,345 (1.77x!)</td><td class="num">0</td><td class="num">-41.91 mm</td><td class="num">1.000</td></tr>
-            <tr class="hi"><td>Field · <code class="inline">corr_aware_retry</code> (relmw-qnx)</td><td class="num">92/100 (+15 pp)</td><td class="num" style="color:var(--ok)">100.0%</td><td class="num" style="color:var(--ok)">0</td><td class="num">7,262</td><td class="num" style="color:var(--ok)">+3.00 mm</td><td class="num">0.000275</td></tr>
+            <tr class="hi"><td>Field · <code class="inline">corr_aware_retry</code> (relmw-qnx)</td><td class="num">93/100 (+16 pp)</td><td class="num" style="color:var(--ok)">100.0%</td><td class="num" style="color:var(--ok)">0</td><td class="num">6,662</td><td class="num" style="color:var(--ok)">+3.00 mm</td><td class="num">0.000145</td></tr>
           </tbody>
         </table>
       </div>
@@ -977,8 +979,8 @@ impl_-&gt;coid = <span class="tok-f">ConnectAttach</span>(<span class="tok-n">0<
           <span class="pill light-ok" data-chk-summary="3">0 / 2 checked</span>
         </div>
         <div class="chk-items">
-          <label class="chk-row"><input type="checkbox" data-chk="3-a"><span><strong>CBF zero-penetration &amp; Tiny-MLP FP32/Q12 unit suites PASS</strong><span class="cmd">./build-host/test_safety_shield &amp;&amp; ./build-host/test_nn_policy</span><span class="exp">Expected: 6 + 4 cases passed (2,000 random adversarial rays with 0 penetrations; Q12 parity &lt; 4 mm).</span></span></label>
-          <label class="chk-row"><input type="checkbox" data-chk="3-b"><span><strong>Reproduced 100.0% zero-intrusion &amp; 92/100 paired S+ benchmark</strong><span class="cmd">./build-host/relmw_bench --n 100 --warmup 40 --bias 0.12 --policy mlp --preset medical_vial --shield --out /tmp/splus</span><span class="exp">Expected: corr_aware_retry = 92/100, zero_intrusion_rate = 1.0, total_zone_intrusions = 0.</span></span></label>
+          <label class="chk-row"><input type="checkbox" data-chk="3-a"><span><strong>CBF zero-penetration &amp; Tiny-MLP FP32/Q12 unit suites PASS</strong><span class="cmd">./build-host/test_safety_shield &amp;&amp; ./build-host/test_nn_policy</span><span class="exp">Expected: 7 + 4 cases passed (2,000 random adversarial rays with 0 penetrations + post-CBF clamp invariant; Q12 parity &lt; 4 mm).</span></span></label>
+          <label class="chk-row"><input type="checkbox" data-chk="3-b"><span><strong>Reproduced 100.0% zero-intrusion &amp; 93/100 paired S+ benchmark</strong><span class="cmd">./build-host/relmw_bench --n 100 --warmup 40 --bias 0.12 --policy mlp --preset medical_vial --shield --out /tmp/splus</span><span class="exp">Expected: corr_aware_retry = 93/100, zero_intrusion_rate = 1.0, total_zone_intrusions = 0, shield_pulses = 6662.</span></span></label>
         </div>
       </div>
 
@@ -1028,9 +1030,9 @@ io_funcs.write64 = relmw_io_write;   <span class="tok-c">// QNX 8.0 routes 64-bi
 <span class="tok-f">resmgr_attach</span>(dpp, &amp;rattr, <span class="tok-s">"/dev/relmw/events"</span>, _FTYPE_ANY, <span class="tok-n">0</span>, &amp;connect_funcs, &amp;io_funcs, &amp;attr_events);
 <span class="tok-f">resmgr_attach</span>(dpp, &amp;rattr, <span class="tok-s">"/dev/relmw/ctl"</span>,    _FTYPE_ANY, <span class="tok-n">0</span>, &amp;connect_funcs, &amp;io_funcs, &amp;attr_ctl);
 
-<span class="tok-c">// In relmw_io_write(): reject writes claiming more bytes than the IPC message carries</span>
-<span class="tok-k">if</span> (nbytes &gt; (size_t)ctp-&gt;info.srcmsglen - (size_t)ctp-&gt;offset - <span class="tok-k">sizeof</span>(io_write_t))
-  <span class="tok-k">return</span> EBADMSG;
+<span class="tok-c">// In relmw_io_write(): prevent unsigned underflow &amp; reject truncated IPC payloads</span>
+<span class="tok-k">if</span> (ctp-&gt;info.srcmsglen &lt; (<span class="tok-k">decltype</span>(ctp-&gt;info.srcmsglen))(off + <span class="tok-k">sizeof</span>(io_write_t))) <span class="tok-k">return</span> EBADMSG;
+<span class="tok-k">if</span> (nbytes &gt; (<span class="tok-k">size_t</span>)ctp-&gt;info.srcmsglen - off - <span class="tok-k">sizeof</span>(io_write_t)) <span class="tok-k">return</span> EBADMSG;
 <span class="tok-f">resmgr_msgget</span>(ctp, buf, n, <span class="tok-k">sizeof</span>(msg-&gt;i));</pre>
       </div>
 
@@ -1239,14 +1241,14 @@ python3 tools/test_ros2_bridge.py</pre>
       <h3>6.1 Lint <code class="inline">relmw_secpol.txt</code> &amp; Run One-Click QNX SDP 8.0 Evidence Packager</h3>
       <div class="code-wrap">
         <div class="code-bar">
-          <div class="code-meta"><span class="code-lang">bash · host audit</span><span>Verify secpol + full 39-test offline release gate</span></div>
+          <div class="code-meta"><span class="code-lang">bash · host audit</span><span>Verify secpol + full 40-test CTest offline release gate</span></div>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
 <pre class="code"><span class="tok-c"># 1. Static QNX 8.0 secpol audit (21 assertions)</span>
 python3 tools/secpol_lint.py config/secpol/relmw_secpol.txt --repo .
 python3 tools/test_secpol_lint.py
 
-<span class="tok-c"># 2. Complete offline verification (39/39 tests + S+ benchmark + dashboard rebuild)</span>
+<span class="tok-c"># 2. Complete offline verification (39/39 direct tests / 40/40 CTest + S+ benchmark + dashboard)</span>
 CXX=clang++ bash scripts/run_qnx80_evidence_pack.sh --host-verify</pre>
       </div>
 
@@ -1273,7 +1275,7 @@ cmake --build build-qnx-aarch64le --parallel</pre>
         </div>
         <div class="chk-items">
           <label class="chk-row"><input type="checkbox" data-chk="6-a"><span><strong>QNX 8.0 <code class="inline">secpol</code> linter passes 21/21 least-privilege checks</strong><span class="cmd">python3 tools/test_secpol_lint.py</span><span class="exp">Expected: Ran 21 tests ... OK (zero excess abilities, valid pathspace &amp; channel rules).</span></span></label>
-          <label class="chk-row"><input type="checkbox" data-chk="6-b"><span><strong>Full 39/39 test gate + S+ benchmark + offline dashboard PASS</strong><span class="cmd">CXX=clang++ bash scripts/run_qnx80_evidence_pack.sh --host-verify</span><span class="exp">Expected: 22 Host + 17 QNX_SIM tests PASS, 0 warnings, docs/dashboard.html regenerated.</span></span></label>
+          <label class="chk-row"><input type="checkbox" data-chk="6-b"><span><strong>Full 39 direct / 40 CTest gate + S+ benchmark + offline dashboard PASS</strong><span class="cmd">CXX=clang++ bash scripts/run_qnx80_evidence_pack.sh --host-verify</span><span class="exp">Expected: 22 Host + 17 QNX_SIM direct tests PASS (23 + 17 = 40/40 via CMake CTest), 0 warnings, docs/dashboard.html regenerated.</span></span></label>
         </div>
       </div>
 
@@ -1531,11 +1533,36 @@ cmake --build build-qnx-aarch64le --parallel</pre>
 
   // ==================== INTERACTIVE LAB 1: TIMING & JITTER VERIFIER ====================
   var tvIds = ["tv-period","tv-sched","tv-cluster","tv-prio","tv-low","tv-budget","tv-pulse","tv-p50","tv-p99","tv-max","tv-comp","tv-dl"];
+  var tvSourceMode = "host_idle";
   function numVal(id, def) {
     var v = parseFloat(document.getElementById(id).value);
     return isFinite(v) ? v : def;
   }
   function updateTimingVerifier() {
+    var srcNote = document.getElementById("tv-source-note");
+    if (srcNote) {
+      if (tvSourceMode === "qnx_budget") {
+        srcNote.textContent = "Source: Design Target Budget vs Host Measured (NOT measured on QNX SDP 8.0 target)";
+        srcNote.style.background = "#FDF3E7";
+        srcNote.style.color = "#9A6700";
+      } else if (tvSourceMode === "host_load") {
+        srcNote.textContent = "Source: Host Linux Measured (under SCHED_OTHER CPU load)";
+        srcNote.style.background = "#F3F0EA";
+        srcNote.style.color = "#524E46";
+      } else if (tvSourceMode === "imported") {
+        srcNote.textContent = "Source: Imported rt_report JSON (user-supplied run)";
+        srcNote.style.background = "#EAF4EE";
+        srcNote.style.color = "#2F7D4F";
+      } else if (tvSourceMode === "custom") {
+        srcNote.textContent = "Source: Custom manual parameter exploration";
+        srcNote.style.background = "#F3F0EA";
+        srcNote.style.color = "#524E46";
+      } else {
+        srcNote.textContent = "Source: Host Linux Measured (idle SCHED_OTHER 1 kHz baseline)";
+        srcNote.style.background = "#F3F0EA";
+        srcNote.style.color = "#524E46";
+      }
+    }
     var T = Math.max(200, numVal("tv-period", 1000));
     var sched = document.getElementById("tv-sched").value;
     var cluster = document.getElementById("tv-cluster").value;
@@ -1594,8 +1621,14 @@ cmake --build build-qnx-aarch64le --parallel</pre>
       rules.push({ lv: "pass", tag: "PASS", text: "All quantiles (including max " + mx.toFixed(1) + " us) stay strictly inside " + deadline.toFixed(0) + " us deadline (p99 slack +" + slack.toFixed(1) + " us)." });
     }
 
+    if (tvSourceMode === "qnx_budget") {
+      hasWarn = true;
+      rules.push({ lv: "warn", tag: "TARGET", text: "Design Target Budget vs Host Measured: 25/95/210 us release & 18 us compute are illustrative QNX 8.0 targets (NOT target-measured; paste live QNX rt_report.json to verify hardware)." });
+    }
+
     var badge = document.getElementById("tv-verdict");
     if (hasFail) { badge.className = "pill light-bad"; badge.textContent = "FAIL · CONSTRAINT / DEADLINE"; }
+    else if (tvSourceMode === "qnx_budget") { badge.className = "pill light-amber"; badge.textContent = "TARGET BUDGET · NOT TARGET-MEASURED"; }
     else if (hasWarn) { badge.className = "pill light-amber"; badge.textContent = "WARN · TAIL / PRIVILEGE"; }
     else { badge.className = "pill light-ok"; badge.textContent = "PASS · DETERMINISTIC"; }
 
@@ -1648,14 +1681,15 @@ cmake --build build-qnx-aarch64le --parallel</pre>
   }
 
   tvIds.forEach(function(id){
-    document.getElementById(id).addEventListener("input", updateTimingVerifier);
-    document.getElementById(id).addEventListener("change", updateTimingVerifier);
+    document.getElementById(id).addEventListener("input", function(){ tvSourceMode = "custom"; updateTimingVerifier(); });
+    document.getElementById(id).addEventListener("change", function(){ tvSourceMode = "custom"; updateTimingVerifier(); });
   });
 
   document.querySelectorAll("[data-tv-preset]").forEach(function(btn){
     btn.addEventListener("click", function(){
       var p = btn.getAttribute("data-tv-preset");
       if (p === "host_idle") {
+        tvSourceMode = "host_idle";
         document.getElementById("tv-period").value = 1000;
         document.getElementById("tv-sched").value = "other";
         document.getElementById("tv-cluster").value = "_all";
@@ -1666,6 +1700,7 @@ cmake --build build-qnx-aarch64le --parallel</pre>
         document.getElementById("tv-max").value = 3138.5;
         document.getElementById("tv-comp").value = 38.9;
       } else if (p === "host_load") {
+        tvSourceMode = "host_load";
         document.getElementById("tv-period").value = 1000;
         document.getElementById("tv-sched").value = "other";
         document.getElementById("tv-cluster").value = "_all";
@@ -1676,6 +1711,7 @@ cmake --build build-qnx-aarch64le --parallel</pre>
         document.getElementById("tv-max").value = 19263.4;
         document.getElementById("tv-comp").value = 41.0;
       } else if (p === "qnx_budget") {
+        tvSourceMode = "qnx_budget";
         document.getElementById("tv-period").value = 1000;
         document.getElementById("tv-sched").value = "sporadic";
         document.getElementById("tv-cluster").value = "_cpu-1";
@@ -1693,7 +1729,7 @@ cmake --build build-qnx-aarch64le --parallel</pre>
         document.getElementById("tv-pulse").value = "inherit";
       }
       updateTimingVerifier();
-      showToast("Loaded timing configuration: " + p);
+      showToast(p === "qnx_budget" ? "Loaded QNX 8.0 Design Target Budget (NOT target-measured)" : ("Loaded timing configuration: " + p));
     });
   });
 
@@ -1703,6 +1739,7 @@ cmake --build build-qnx-aarch64le --parallel</pre>
     if (!txt) { msg.textContent = "Paste JSON from rt_report_*.json first."; return; }
     try {
       var obj = JSON.parse(txt);
+      tvSourceMode = "imported";
       if (obj.period_ns) document.getElementById("tv-period").value = Math.round(obj.period_ns / 1000);
       if (obj.sched && ["fifo","sporadic","rr","other"].indexOf(obj.sched) >= 0) document.getElementById("tv-sched").value = obj.sched;
       if (obj.priority) document.getElementById("tv-prio").value = obj.priority;
@@ -1812,7 +1849,7 @@ cmake --build build-qnx-aarch64le --parallel</pre>
     }
     var p = vadd(cur, delta);
     var hitWs = false, hitCirc = false, hitPoly = false;
-    for (var pass = 0; pass < 3; pass++) {
+    function projectSafetyOnce(allowNudge) {
       var cx = clamp(p.x, -ENV.wx, ENV.wx), cy = clamp(p.y, -ENV.wy, ENV.wy);
       if (Math.abs(cx - p.x) > 1e-12 || Math.abs(cy - p.y) > 1e-12) { p = { x: cx, y: cy }; hitWs = true; }
       // Circle 0
@@ -1824,10 +1861,12 @@ cmake --build build-qnx-aarch64le --parallel</pre>
       var proj = vdot({ x: p.x - ENV.circle.cx, y: p.y - ENV.circle.cy }, n);
       if (proj < rhs) {
         p = vadd(p, vmul(n, rhs - proj));
-        var tang = { x: -n.y, y: n.x };
-        if (Math.abs(vdot(vsub(p, cur), tang)) < 0.004 && vnorm(vsub(des, cur)) > 0.005) {
-          var sgn = vdot({ x: des.x - ENV.circle.cx, y: des.y - ENV.circle.cy }, tang) >= 0 ? 1 : -1;
-          p = vadd(p, vmul(tang, 0.012 * sgn));
+        if (allowNudge) {
+          var tang = { x: -n.y, y: n.x };
+          if (Math.abs(vdot(vsub(p, cur), tang)) < 0.004 && vnorm(vsub(des, cur)) > 0.005) {
+            var sgn = vdot({ x: des.x - ENV.circle.cx, y: des.y - ENV.circle.cy }, tang) >= 0 ? 1 : -1;
+            p = vadd(p, vmul(tang, 0.012 * sgn));
+          }
         }
         hitCirc = true;
       }
@@ -1839,13 +1878,36 @@ cmake --build build-qnx-aarch64le --parallel</pre>
       var projP = vdot(vsub(p, pc0.pt), np);
       if (projP < rhsP) {
         p = vadd(p, vmul(np, rhsP - projP));
-        var tangP = { x: -np.y, y: np.x };
-        if (Math.abs(vdot(vsub(p, cur), tangP)) < 0.004 && vnorm(vsub(des, cur)) > 0.005) {
-          var sgnP = vdot(vsub(des, pc0.pt), tangP) >= 0 ? 1 : -1;
-          p = vadd(p, vmul(tangP, 0.012 * sgnP));
+        if (allowNudge) {
+          var tangP = { x: -np.y, y: np.x };
+          if (Math.abs(vdot(vsub(p, cur), tangP)) < 0.004 && vnorm(vsub(des, cur)) > 0.005) {
+            var sgnP = vdot(vsub(des, pc0.pt), tangP) >= 0 ? 1 : -1;
+            p = vadd(p, vmul(tangP, 0.012 * sgnP));
+          }
         }
         hitPoly = true;
       }
+    }
+    for (var pass = 0; pass < 3; pass++) {
+      projectSafetyOnce(true);
+    }
+    // Authoritative step-delta clamp after CBF tangential nudge + nudge-free safety re-check
+    for (var repair = 0; repair < 3; repair++) {
+      var dPost = vsub(p, cur);
+      var nPost = vnorm(dPost);
+      if (maxDelta > 0 && nPost > maxDelta) {
+        p = vadd(cur, vmul(dPost, maxDelta / nPost));
+        mask |= 16;
+      }
+      var outWs = (p.x < -ENV.wx - 1e-12 || p.x > ENV.wx + 1e-12 || p.y < -ENV.wy - 1e-12 || p.y > ENV.wy + 1e-12);
+      var badSeg = (signedClearance(cur, false) >= 0 && segClearance(cur, p, false) < 0);
+      if (!outWs && !badSeg) break;
+      projectSafetyOnce(false);
+    }
+    if (maxDelta > 0 && vnorm(vsub(p, cur)) > maxDelta) {
+      var dLast = vsub(p, cur);
+      p = vadd(cur, vmul(dLast, maxDelta / vnorm(dLast)));
+      mask |= 16;
     }
     if (segClearance(cur, p, false) < 0 && signedClearance(cur, false) >= 0) { p = cur; hitCirc = true; }
     if (hitWs) mask |= 2;

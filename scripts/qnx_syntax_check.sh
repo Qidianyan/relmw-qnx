@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 # Host-side static check of the QNX-only code before an SDP is available:
 #   g++ -fsyntax-only -D__QNX__ against hand-written QNX 8.0 API stubs (tools/qnx_stubs/include, see its README).

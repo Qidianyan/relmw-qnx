@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Tests for src/core/stats.cpp (port of reliability_mw/stats.py).
 #include "minitest.hpp"

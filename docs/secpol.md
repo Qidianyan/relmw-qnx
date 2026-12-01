@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # Least-privilege security policy (QNX SDP 8.0)
 
 **Status: draft.** `config/secpol/relmw_secpol.txt` is written from the QNX SDP 8.0 System Security Guide and Utilities
@@ -59,4 +59,4 @@ nothing except `relmw_operator_t` can even open the supervisor's channel.
    - `relmw_robotd --path /dev/robot1` fails in `resmgr_attach()`.
 4. Only then compile without `-m` (immutable).
 
-【待 QNX 实测】 Output of steps 1–3.
+Pending live QNX SDP 8.0 target boot (QEMU x86_64 / hardware) — static validation passes locally via `python3 tools/secpol_lint.py config/secpol/relmw_secpol.txt --repo .`.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 #include "relmw/experiment.hpp"
 #include "relmw/policy.hpp"
@@ -6,11 +6,14 @@
 #include "relmw/stats.hpp"
 #include "relmw/telemetry_bridge.hpp"
 #include "relmw/verifier.hpp"
+#include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <map>
 #include <memory>
 #include <sstream>
+#include <thread>
 #include <utility>
 
 namespace relmw {
@@ -379,12 +382,22 @@ BenchOutput run_benchmark(const ExperimentConfig& cfg) {
 }
 
 namespace {
-// Recording adapter that emits a verified 128-byte TelemetryFrame on every step() of a showcase episode.
+// Recording adapter that paces a real Host/POSIX 1 kHz std::chrono::steady_clock tick loop and emits
+// verified 128-byte TelemetryFrames with measured compute_us and release_latency_ns (NOT QNX hardware timing).
 class TelemetryRecordingRobot : public RobotAdapter {
  public:
   TelemetryRecordingRobot(ShieldedRobotAdapter& srobot, TruthSensor& truth, SafetyShield& shield,
-                          TelemetryRing& ring, int ep, std::uint8_t arm_id, std::uint8_t pol_kind)
-      : srobot_(srobot), truth_(truth), shield_(shield), ring_(ring), ep_(ep), arm_id_(arm_id), pol_kind_(pol_kind) {}
+                          TelemetryRing& ring, int ep, std::uint8_t arm_id, std::uint8_t pol_kind,
+                          std::chrono::steady_clock::time_point t_start = std::chrono::steady_clock::now())
+      : srobot_(srobot),
+        truth_(truth),
+        shield_(shield),
+        ring_(ring),
+        ep_(ep),
+        arm_id_(arm_id),
+        pol_kind_(pol_kind),
+        t_start_(t_start),
+        next_release_(std::chrono::steady_clock::now() + std::chrono::microseconds(1000)) {}
 
   Obs get_obs() override { return srobot_.get_obs(); }
   Vec2 robot_pose() override { return srobot_.robot_pose(); }
@@ -405,8 +418,12 @@ class TelemetryRecordingRobot : public RobotAdapter {
     TelemetryFrame f{};
     f.flags = (srobot_.enforcing() ? kTelShieldEnabled : 0u) | extra_flags;
     f.episode = ep_;
-    f.timestamp_ns = static_cast<std::int64_t>(tick_) * 1000000LL;
-    f.release_latency_ns = 12400LL + static_cast<std::int64_t>((tick_ * 17u) % 4300u);
+    f.timestamp_ns = last_ts_ns_ > 0
+                         ? last_ts_ns_
+                         : std::chrono::duration_cast<std::chrono::nanoseconds>(
+                               std::chrono::steady_clock::now() - t_start_)
+                               .count();
+    f.release_latency_ns = last_lat_ns_;
     f.pusher_xy[0] = static_cast<float>(tr.pusher.x);
     f.pusher_xy[1] = static_cast<float>(tr.pusher.y);
     f.desired_xy[0] = static_cast<float>(srobot_.last_desired().x);
@@ -419,7 +436,7 @@ class TelemetryRecordingRobot : public RobotAdapter {
     f.goal_xy[0] = static_cast<float>(g0.x); f.goal_xy[1] = static_cast<float>(g0.y);
     f.goal_xy[2] = static_cast<float>(g1.x); f.goal_xy[3] = static_cast<float>(g1.y);
     f.min_clearance_m = static_cast<float>(shield_.signed_zone_clearance(tr.pusher, false));
-    f.compute_us = 2.6f;
+    f.compute_us = static_cast<float>(last_comp_ns_) / 1000.0f;
     f.shield_interventions = static_cast<std::uint32_t>(shield_.stats().interventions);
     f.robot_reconnects = reconnects_;
     f.shield_reason_mask = static_cast<std::uint16_t>(srobot_.last_decision().reason_mask);
@@ -434,8 +451,22 @@ class TelemetryRecordingRobot : public RobotAdapter {
   }
 
   Obs step(Vec2 target_xy) override {
+    std::this_thread::sleep_until(next_release_);
+    const auto wake = std::chrono::steady_clock::now();
+    const std::int64_t late = std::chrono::duration_cast<std::chrono::nanoseconds>(wake - next_release_).count();
+    last_lat_ns_ = late > 0 ? late : 0;
+    next_release_ += std::chrono::microseconds(1000);
+    while (next_release_ <= wake - std::chrono::microseconds(1000)) {
+      next_release_ += std::chrono::microseconds(1000);
+    }
+
     const std::uint64_t prev_intr = srobot_.zone_intrusions();
+    const auto c0 = std::chrono::steady_clock::now();
     Obs o = srobot_.step(target_xy);
+    const auto c1 = std::chrono::steady_clock::now();
+    last_comp_ns_ = std::max<std::int64_t>(
+        0, std::chrono::duration_cast<std::chrono::nanoseconds>(c1 - c0).count());
+    last_ts_ns_ = std::chrono::duration_cast<std::chrono::nanoseconds>(c1 - t_start_).count();
     ++tick_;
     // Subsample every 2nd tick (or whenever shield/intrusion fires) to keep replay crisp and compact
     const bool intr = srobot_.zone_intrusions() > prev_intr;
@@ -472,9 +503,15 @@ class TelemetryRecordingRobot : public RobotAdapter {
   std::uint32_t reconnects_ = 0;
   bool correlated_ = false;
   std::uint64_t tick_ = 0;
+  std::chrono::steady_clock::time_point t_start_;
+  std::chrono::steady_clock::time_point next_release_;
+  std::int64_t last_ts_ns_ = 0;
+  std::int64_t last_lat_ns_ = 0;
+  std::int64_t last_comp_ns_ = 0;
 };
 
-// Fault-injecting RobotTransport that drops the driver connection once at request #drop_at (`kill -9 relmw_robotd`).
+// In-process IPC fault-injecting RobotTransport for Host/POSIX replay simulation (models link drop/reconnect;
+// live QNX 8.0 HAM /dev/robot0 process restart runs separately via apps/relmw_ham_setup.cpp on QNX target).
 class CrashOnceTransport : public RobotTransport {
  public:
   explicit CrashOnceTransport(RobotServer& s, long drop_at) : srv_(s), drop_at_(drop_at) {}
@@ -549,13 +586,14 @@ bool export_replay_showcase(const std::string& bin_path) {
     mw.run(task);
   }
 
-  // 2) Record Arm 2: relmw-qnx (1 kHz Simplex SafetyShield + Correlation-Aware Recovery + mid-run relmw_robotd kill -9 & reconnect)
+    // 2) Record Arm 2: relmw-qnx (1 kHz Simplex SafetyShield + Correlation-Aware Recovery + simulated mid-run IPC link drop & reconnect)
   {
     SimConfig sc; sc.field_faults = true;
     RobotServer srv1, srv2;
-    CrashOnceTransport crash_tr(srv1, 95);   // kill -9 relmw_robotd at IPC request #95 mid-push!
+    CrashOnceTransport crash_tr(srv1, 95);   // host-sim: inject RobotLinkError at IPC request #95 mid-push
     LoopbackTransport healthy_tr(srv2);
 
+    const auto arm2_t0 = std::chrono::steady_clock::now();
     std::uint32_t reconnects = 0;
     for (int pass = 0; pass < 2; ++pass) {
       RobotTransport& tr = (pass == 0) ? static_cast<RobotTransport&>(crash_tr)
@@ -564,7 +602,7 @@ bool export_replay_showcase(const std::string& bin_path) {
       rrobot.reset(static_cast<std::uint64_t>(chosen_ep), sc);
       SafetyShield shield(env);
       ShieldedRobotAdapter srobot(rrobot, shield, true);
-      TelemetryRecordingRobot rec_robot(srobot, rrobot, shield, ring, chosen_ep, 2, 1);
+      TelemetryRecordingRobot rec_robot(srobot, rrobot, shield, ring, chosen_ep, 2, 1, arm2_t0);
       rec_robot.set_reconnect_count(reconnects);
       if (pass == 1) {
         rec_robot.emit_marker(kTelRobotReconnected);
@@ -586,7 +624,7 @@ bool export_replay_showcase(const std::string& bin_path) {
         mw.run(task);
         break;
       } catch (const RobotLinkError&) {
-        // Process-level recovery: emit link-lost telemetry marker, then HAM restarts relmw_robotd -> pass 1 reconnects!
+        // Host-sim recovery marker: emit link-lost telemetry frame, then switch to fresh transport on pass 1
         ++reconnects;
         rec_robot.set_reconnect_count(reconnects);
         rec_robot.emit_marker(kTelRobotLinkLost);

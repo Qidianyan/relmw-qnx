@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Robot driver link: server side (owns the PushSim2D + ground truth) and the RemoteRobot client.
 #include "relmw/robot_link.hpp"

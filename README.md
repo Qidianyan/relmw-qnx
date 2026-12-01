@@ -1,9 +1,10 @@
 # relmw-qnx — a real-time reliability supervisor for robot manipulation on QNX 8.0
 
-> **Status (2026-11-18 — S+ Release for QNX Global Hackathon · Robotics & Medical):**
+> **Status (S+ Release for QNX Global Hackathon · Robotics & Medical · Apache-2.0):**
 > The portable C++17 core, 1 kHz Simplex physical safety shield, zero-dependency Tiny-MLP neural policy (FP32 + Q12),
-> 128-byte CRC-32 telemetry & ROS 2 bridge, dual-screen replay dashboard, and **39 automated test suites** (22 Host +
-> 17 `RELMW_QNX_SIM`) build with `-std=c++17 -O2 -Wall -Wextra -Werror` and pass 100%. The QNX 8.0 native layer
+> live 128-byte CRC-32 UDP telemetry (`--telemetry-udp`) + ROS 2 `/relmw/diagnostics` & `/relmw/pose` bridge,
+> dual-screen replay dashboard, and **40 CMake CTest suites** (23 Host + 17 `RELMW_QNX_SIM`, plus 39/39 zero-dependency
+> `build_direct.sh` suites) build with `-std=c++17 -O2 -Wall -Wextra -Werror` (0 warnings) and pass 100%. The QNX 8.0 native layer
 > (`src/platform/qnx/`) passes `-D__QNX__ -fsyntax-only -Wall -Wextra -Werror` against transcribed QNX SDP 8.0 API
 > stubs (12 translation units + 9 negative rejection self-tests) and runs end-to-end through `compat/qnx_sim/`, but
 > **has not yet been cross-compiled with `qcc`/`q++` or booted on a live QNX 8.0 QEMU/hardware target** — live QEMU
@@ -79,9 +80,9 @@ Sources: `results/host_linux/rt_report_sched_other_1khz*.json`; all results in o
 
 ## Build and run (Linux host)
 ```bash
-scripts/build_host.sh                     # CMake + Ninja, then ctest (18 tests, zero warnings with g++ 14.2)
+scripts/build_host.sh                     # CMake Host build + ctest (23 tests, 0 warnings)
 build-host/relmw_bench --n 100 --out results/host_linux
-build-host/relmw_supervisor --episodes 0 --period-us 1000 --sched other --mount /tmp/relmw --library /tmp/lib.txt &
+build-host/relmw_supervisor --episodes 0 --period-us 1000 --sched other --mount /tmp/relmw --library /tmp/lib.txt --telemetry-udp 127.0.0.1:9870 &
 scripts/relmwctl -m /tmp/relmw status
 scripts/relmwctl -m /tmp/relmw fault percep_bias      # prints "OK fault percep_bias"
 scripts/relmwctl -m /tmp/relmw events 10
@@ -108,8 +109,8 @@ scripts/qnx_syntax_check.sh    # g++ -fsyntax-only -D__QNX__ against tools/qnx_s
 pulses, `timer_create` → pulse, a minimal resource manager and slog2), so the same `#ifdef __QNX__` sources compile, link
 and run end to end on Linux:
 ```bash
-cmake -G Ninja -S . -B build-sim -DRELMW_QNX_SIM=ON && cmake --build build-sim
-ctest --test-dir build-sim     # 14 tests: simulated-API unit tests, /dev/relmw via relmwctl, relmw_robotd remote ==
+cmake -S . -B build-sim -DRELMW_QNX_SIM=ON && cmake --build build-sim
+ctest --test-dir build-sim     # 17 tests: simulated-API unit tests, /dev/relmw via relmwctl, relmw_robotd remote ==
                                # in-process + crash recovery, bench byte-identical to results/host_linux
 ```
 Binaries built this way report `QNX API simulation on Linux (not QNX)` in `status`, slog2 and stdout. **They are not QNX

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Log-linear latency histogram for the real-time control loop (see include/relmw/latency.hpp).
 // record() is O(1) and allocation-free: the histogram vector is sized once in the constructor.
@@ -49,6 +49,13 @@ std::int64_t LatencyStats::bucket_upper(int b) {
 void LatencyStats::record(std::int64_t ns) {
   if (ns < 0) ns = 0;
   ++h_[static_cast<std::size_t>(bucket_of(ns))];
+  if (ns < 15000) ++exact_bins_[0];
+  else if (ns < 30000) ++exact_bins_[1];
+  else if (ns < 60000) ++exact_bins_[2];
+  else if (ns < 120000) ++exact_bins_[3];
+  else if (ns < 250000) ++exact_bins_[4];
+  else if (ns <= 500000) ++exact_bins_[5];
+  else ++exact_bins_[6];
   ++count_;
   if (count_ == 1) {
     min_ = ns;
@@ -63,6 +70,7 @@ void LatencyStats::record(std::int64_t ns) {
 
 void LatencyStats::reset() {
   std::fill(h_.begin(), h_.end(), static_cast<std::uint64_t>(0));
+  for (auto& c : exact_bins_) c = 0;
   count_ = 0;
   min_ = 0;
   max_ = 0;
@@ -104,6 +112,20 @@ std::string LatencyStats::to_json() const {
       static_cast<long long>(thr_),
       static_cast<unsigned long long>(over_thr_));
   return std::string(buf);
+}
+
+std::string LatencyStats::bins_json() const {
+  static constexpr const char* kLabels[7] = {
+      "<15 us", "15-30 us", "30-60 us", "60-120 us", "120-250 us", "250-500 us", ">500 us"};
+  std::string out = "[";
+  for (int i = 0; i < 7; ++i) {
+    char b[96];
+    std::snprintf(b, sizeof b, "%s{\"label\":\"%s\",\"count\":%llu}",
+                  i ? "," : "", kLabels[i], static_cast<unsigned long long>(exact_bins_[i]));
+    out += b;
+  }
+  out += "]";
+  return out;
 }
 
 }  // namespace relmw

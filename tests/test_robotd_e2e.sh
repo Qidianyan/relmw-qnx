@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 # test_robotd_e2e.sh - end-to-end test of the robot driver process (checklist C6).
 #
@@ -16,7 +16,8 @@ set -u
 ROBOTD=${1:-}
 SUP=${2:-}
 
-D=$(mktemp -d "${TMPDIR:-/tmp}/relmw_rbd.XXXXXX") || { echo "test_robotd_e2e: FAIL: mktemp failed" >&2; exit 1; }
+# Always keep AF_UNIX socket paths short (<104 bytes on Darwin) regardless of caller TMPDIR.
+D=$(mktemp -d "/tmp/relmw_rbd.XXXXXX") || { echo "test_robotd_e2e: FAIL: mktemp failed" >&2; exit 1; }
 PIDS=
 
 cleanup() {

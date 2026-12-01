@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Checklist C6: robot driver link tests.
 //   * wire-protocol layout (sizes / offsets, trivially copyable, standard layout)

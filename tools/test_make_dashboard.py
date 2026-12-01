@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 """Tests for tools/make_dashboard.py (registered in ctest as test_dashboard).
 
@@ -28,7 +28,7 @@ HOST = os.path.join(ROOT, "results", "host_linux")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import make_dashboard as mdash  # noqa: E402
 
-QNX_PENDING = "【待 QNX 实测】 (pending first run on QNX 8.0 in QEMU)"
+QNX_PENDING = "Pending QNX SDP 8.0 target execution (QEMU x86_64 / hardware) — host & RELMW_QNX_SIM baselines only"
 
 
 class SvgCounter(html.parser.HTMLParser):
@@ -254,6 +254,19 @@ class DashboardTest(unittest.TestCase):
             self.assertGreater(counter.svg_open, 0)
             self.assertEqual(counter.svg_open, counter.svg_close)
             self.assertEqual(page.count("<svg"), page.count("</svg>"))
+
+    def test_histogram_sums_to_100_and_no_fake_host_ipc_claim(self):
+        with tempfile.TemporaryDirectory() as td:
+            page = self.run_gen(os.path.join(td, "dashboard.html"))
+        m = re.search(r'<svg class="chart" viewBox="0 0 520 235".*?</svg>', page, re.S)
+        self.assertIsNotNone(m)
+        hist_svg = m.group(0)
+        pcts = [float(x) for x in re.findall(r'>([0-9]+(?:\.[0-9]+)?)%</text>', hist_svg)]
+        self.assertGreaterEqual(len(pcts), 3)
+        self.assertAlmostEqual(sum(pcts), 100.0, places=2)
+        self.assertNotIn("14%", hist_svg)
+        self.assertIn("Host POSIX 1 kHz Release Distribution", hist_svg)
+        self.assertNotIn("_IO_MSG IPC", hist_svg)
 
     def test_zero_blue_cyan_purple_palette_guard(self):
         """UI aesthetic hard gate: scan every hex, rgb(), hsl(), and named CSS color in dashboard.html and

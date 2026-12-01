@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // CPU-affinity ("cluster") tests: strict name parsing, "_all" restores the initial mask, and the fact that on the
 // POSIX host a thread created AFTER set_thread_cluster inherits the new mask while one created BEFORE keeps its own

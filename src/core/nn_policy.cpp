@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 #include "relmw/nn_policy.hpp"
 #include "relmw/nn_policy_weights.hpp"

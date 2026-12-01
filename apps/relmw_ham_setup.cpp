@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // QNX only: register a relmw process with the High Availability Manager so that it is restarted automatically if
 // it dies (CONDDEATH -> restart action). Requires `ham` to be running on the target.

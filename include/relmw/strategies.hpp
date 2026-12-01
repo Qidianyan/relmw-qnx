@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Recovery strategies. All are policy-agnostic: they act only through the robot adapter (motion
 // primitives / speed override), the observation stream, or the action stream. Never policy internals.

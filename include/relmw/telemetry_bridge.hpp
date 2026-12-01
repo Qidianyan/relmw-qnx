@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Fixed-size 128-byte zero-copy binary telemetry frame & ring/file exporter for ROS 2 / UDP / Replay Dashboard.
 //

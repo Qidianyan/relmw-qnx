@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // QNX API simulation on Linux, not QNX. See compat/qnx_sim/README.md.
 // Entry points of the simulation that have no QNX counterpart, plus the renamed functions that would otherwise collide

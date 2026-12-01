@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Unit tests for the deterministic 2-D pushing simulator.
 #include "relmw/sim2d.hpp"

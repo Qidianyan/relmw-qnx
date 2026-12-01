@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 # One-click QNX SDP 8.0 QEMU automated build, real-time verification & forensic evidence packager.
 #

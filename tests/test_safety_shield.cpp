@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Unit & invariant tests for the 1 kHz Simplex Physical Safety Shield (safety_shield.hpp).
 #include "minitest.hpp"
@@ -165,6 +165,36 @@ TEST(shield_medical_cell_eliminates_unshielded_intrusions) {
   CHECK(unshielded_intrusions >= 15);   // unshielded trajectory regularly violates surgical No-Go Zones
   CHECK(shielded_intrusions == 0);      // 100.0% No-Go Zone Zero-Intrusion Rate!
   CHECK(shielded_success >= 17);        // high task completion maintained while sliding around fixtures
+}
+
+TEST(shield_post_cbf_clamp_respects_kinematic_limits_and_zero_intrusion) {
+  // Dead-center aligned collision triggers CBF projection + 0.012 m tangential nudge while tight
+  // max_step_delta and max_step_accel are enforced AFTER the nudge without breaching any safety zone.
+  SafetyEnvelope env = SafetyEnvelope::medical_surgical_fixture();
+  env.max_step_delta = 0.018;
+  env.max_step_accel = 0.012;
+  SafetyShield shield(env);
+
+  // Dead-center below Circle 0 (0.045, -0.185), r_eff = 0.022 + 0.015 + 0.004 = 0.041 m
+  Vec2 pos{0.045, -0.232};
+  Vec2 prev_d{0.0, 0.0};
+  for (int t = 0; t < 120; ++t) {
+    // Target straight across Circle 0 center and then toward Polygon 0
+    const Vec2 des = (t < 60) ? Vec2{0.045, -0.100} : Vec2{0.040, 0.140};
+    const ShieldDecision dec = shield.project(pos, des);
+    const Vec2 d = dec.safe_target - pos;
+    CHECK(d.norm() <= env.max_step_delta + 1e-9);
+    if (t > 0) {
+      CHECK((d - prev_d).norm() <= env.max_step_accel + 1e-9);
+    }
+    CHECK(shield.segment_zone_clearance(pos, dec.safe_target, false) >= -1e-9);
+    CHECK(std::fabs(dec.safe_target.x) <= env.workspace_half_x - env.tool_radius + 1e-9);
+    CHECK(std::fabs(dec.safe_target.y) <= env.workspace_half_y - env.tool_radius + 1e-9);
+    prev_d = d;
+    pos = dec.safe_target;
+  }
+  CHECK(shield.stats().circle_projections > 0);
+  CHECK(shield.stats().velocity_clamps > 0 || shield.stats().accel_clamps > 0);
 }
 
 TEST_MAIN()

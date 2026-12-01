@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Subtask verifiers. The middleware only sees Verdicts; ground truth is never used for decisions.
 #pragma once

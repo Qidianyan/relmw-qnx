@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 # test_dashboard_browser.sh [CHROME] - headless-Chrome checks of docs/dashboard.html function paths:
 #   1. URL state: ?cond=nominal&arms=single_pass,corr_aware_retry is applied (body data-cond / data-arms);
@@ -12,12 +12,35 @@
 set -u
 DIR=$(cd "$(dirname "$0")/.." && pwd)
 PAGE=$DIR/docs/dashboard.html
-CH=${1:-$(command -v google-chrome || command -v chromium || command -v chromium-browser)}
-[ -n "$CH" ] || { echo "test_dashboard_browser: SKIP (no chrome)"; exit 0; }
+CH=${1:-$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)}
+if [ -z "$CH" ] || [ ! -x "$CH" ]; then
+  CH=$(python3 -c '
+import glob, os
+pats = [
+    os.path.expanduser("~/Library/Caches/ms-playwright/chromium-*/chrome-mac*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+    os.path.expanduser("~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome"),
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+]
+for pat in pats:
+    hits = sorted(glob.glob(pat))
+    if hits and os.access(hits[0], os.X_OK):
+        print(hits[0])
+        break
+' 2>/dev/null)
+fi
+[ -n "$CH" ] && [ -x "$CH" ] || { echo "test_dashboard_browser: SKIP (no chrome/playwright chromium)"; exit 0; }
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fail() { echo "test_dashboard_browser: FAIL: $*" >&2; exit 1; }
-run() { timeout 60 "$CH" --headless=new --no-sandbox --disable-gpu "$@" 2>/dev/null; }
+run() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 60 "$CH" --headless=new --no-sandbox --disable-gpu "$@" 2>/dev/null
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout 60 "$CH" --headless=new --no-sandbox --disable-gpu "$@" 2>/dev/null
+  else
+    python3 -c 'import subprocess,sys; sys.exit(subprocess.call(sys.argv[1:], timeout=60))' "$CH" --headless=new --no-sandbox --disable-gpu "$@" 2>/dev/null
+  fi
+}
 body() { run --hide-scrollbars --virtual-time-budget=3000 --allow-file-access-from-files --dump-dom "$1" | grep -o '<body[^>]*>' | head -1; }
 
 b=$(body "file://$PAGE?cond=nominal&arms=single_pass,corr_aware_retry")

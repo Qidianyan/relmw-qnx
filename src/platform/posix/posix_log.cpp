@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // POSIX (Linux host) logging: one line per call on stderr, prefixed with the monotonic
 // timestamp in seconds since the first log_init(). A single mutex guards both the name

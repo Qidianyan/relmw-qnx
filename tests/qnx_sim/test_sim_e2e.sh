@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 # test_sim_e2e.sh BUILD_DIR SRC_DIR - end to end over the QNX API simulation on Linux (not QNX).
 # The QNX sources (src/platform/qnx: pulse timer, /dev/relmw resource manager, /dev/robot0 driver link, slog2) run
@@ -7,8 +7,10 @@
 set -u
 B=${1:?build dir}
 S=${2:?source dir}
-D=$(mktemp -d "${TMPDIR:-/tmp}/relmw_sim.XXXXXX") || exit 1
-export QNXSIM_ROOT=$D/root
+# Keep Unix socket sun_path well below the 104-byte macOS sockaddr_un limit even when caller TMPDIR is long.
+export TMPDIR=/tmp
+D=$(mktemp -d "/tmp/relmw_sim.XXXXXX") || exit 1
+export QNXSIM_ROOT=$D/r
 export RELMW_QNX_SIM=1 QNXSIM_IO=$B/qnxsim_io
 CTL="sh $S/scripts/relmwctl -m /dev/relmw_e2e"
 PID=

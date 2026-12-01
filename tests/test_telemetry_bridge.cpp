@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Unit & UDP zero-copy round-trip tests for the 128-byte TelemetryFrame bridge (telemetry_bridge.hpp).
 #include "minitest.hpp"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 # test_supervisor_e2e.sh - end-to-end test of the relmw supervisor control surface.
 #

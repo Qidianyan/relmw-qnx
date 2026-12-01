@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // OS layer. Two implementations behind one interface:
 //   src/platform/qnx/   : QNX SDP 8.0 native (ChannelCreate/timer_create pulses/MsgReceivePulse,

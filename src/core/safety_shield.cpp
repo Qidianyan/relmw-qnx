@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 #include "relmw/safety_shield.hpp"
 #include <algorithm>
@@ -209,24 +209,17 @@ ShieldDecision SafetyShield::project(Vec2 current_pos, Vec2 desired_target) noex
   out.raw_clearance_m = segment_zone_clearance(current_pos, desired_target, false);
   if (out.raw_clearance_m < 0.0) ++stats_.raw_zone_hazards;
 
-  // 1. Velocity & Acceleration Kinematic Envelope Clamping on step displacement delta = p - current_pos.
-  Vec2 delta = p - current_pos;
-  const double dnorm = delta.norm();
-  if (env_.max_step_delta > 0.0 && dnorm > env_.max_step_delta) {
-    delta = delta * (env_.max_step_delta / dnorm);
-    out.reason_mask |= kShieldVelocityLimit;
-    ++stats_.velocity_clamps;
-  }
-  if (has_prev_delta_ && env_.max_step_accel > 0.0) {
-    const Vec2 dv = delta - prev_delta_;
-    const double dv_norm = dv.norm();
-    if (dv_norm > env_.max_step_accel) {
-      delta = prev_delta_ + dv * (env_.max_step_accel / dv_norm);
-      out.reason_mask |= kShieldAccelerationLimit;
-      ++stats_.accel_clamps;
+  // 1. Pre-limit single-step lookahead to kinematic step delta before CBF evaluation (authoritative clamp also
+  //    runs after the CBF tangential nudge so nudges never exceed max_step_delta or max_step_accel).
+  bool vel_clamped = false, accel_clamped = false;
+  {
+    Vec2 lookahead = p - current_pos;
+    const double lnorm = lookahead.norm();
+    if (env_.max_step_delta > 0.0 && lnorm > env_.max_step_delta) {
+      p = current_pos + lookahead * (env_.max_step_delta / lnorm);
+      vel_clamped = true;
     }
   }
-  p = current_pos + delta;
 
   // 2. Supporting-Hyperplane Control Barrier Projection (3 alternating passes handle multi-zone intersections).
   const double wx = std::max(0.01, env_.workspace_half_x - env_.tool_radius);
@@ -234,7 +227,7 @@ ShieldDecision SafetyShield::project(Vec2 current_pos, Vec2 desired_target) noex
   const double alpha = std::clamp(env_.cbf_alpha, 0.05, 1.0);
   bool hit_ws = false, hit_circ = false, hit_poly = false;
 
-  for (int pass = 0; pass < 3; ++pass) {
+  auto project_safety_once = [&](bool allow_nudge) {
     // Workspace Virtual Fixture Box
     const double cx = std::clamp(p.x, -wx, wx);
     const double cy = std::clamp(p.y, -wy, wy);
@@ -257,11 +250,13 @@ ShieldDecision SafetyShield::project(Vec2 current_pos, Vec2 desired_target) noex
       const double proj = (p - cz.center).dot(n);
       if (proj < rhs) {
         p = p + n * (rhs - proj);
-        // Add gentle tangential nudge if dead-center aligned so symmetric rays glide past the virtual fixture
-        const Vec2 tang = n.perp();
-        if (std::fabs((p - current_pos).dot(tang)) < 0.004 && (desired_target - current_pos).norm() > 0.005) {
-          const double sign = (desired_target - cz.center).dot(tang) >= 0.0 ? 1.0 : -1.0;
-          p = p + tang * (0.012 * sign);
+        if (allow_nudge) {
+          // Add gentle tangential nudge if dead-center aligned so symmetric rays glide past the virtual fixture
+          const Vec2 tang = n.perp();
+          if (std::fabs((p - current_pos).dot(tang)) < 0.004 && (desired_target - current_pos).norm() > 0.005) {
+            const double sign = (desired_target - cz.center).dot(tang) >= 0.0 ? 1.0 : -1.0;
+            p = p + tang * (0.012 * sign);
+          }
         }
         hit_circ = true;
       }
@@ -279,13 +274,70 @@ ShieldDecision SafetyShield::project(Vec2 current_pos, Vec2 desired_target) noex
       const double proj = (p - pc0.boundary_pt).dot(n);
       if (proj < rhs) {
         p = p + n * (rhs - proj);
-        const Vec2 tang = n.perp();
-        if (std::fabs((p - current_pos).dot(tang)) < 0.004 && (desired_target - current_pos).norm() > 0.005) {
-          const double sign = (desired_target - pc0.boundary_pt).dot(tang) >= 0.0 ? 1.0 : -1.0;
-          p = p + tang * (0.012 * sign);
+        if (allow_nudge) {
+          const Vec2 tang = n.perp();
+          if (std::fabs((p - current_pos).dot(tang)) < 0.004 && (desired_target - current_pos).norm() > 0.005) {
+            const double sign = (desired_target - pc0.boundary_pt).dot(tang) >= 0.0 ? 1.0 : -1.0;
+            p = p + tang * (0.012 * sign);
+          }
         }
         hit_poly = true;
       }
+    }
+  };
+
+  for (int pass = 0; pass < 3; ++pass) {
+    project_safety_once(true);
+  }
+
+  // 3. Authoritative Velocity & Acceleration Kinematic Envelope Clamping AFTER CBF tangential nudge.
+  auto clamp_kinematics = [&]() {
+    Vec2 delta = p - current_pos;
+    const double dnorm = delta.norm();
+    if (env_.max_step_delta > 0.0 && dnorm > env_.max_step_delta) {
+      delta = delta * (env_.max_step_delta / dnorm);
+      vel_clamped = true;
+    }
+    if (has_prev_delta_ && env_.max_step_accel > 0.0) {
+      const Vec2 dv = delta - prev_delta_;
+      const double dv_norm = dv.norm();
+      if (dv_norm > env_.max_step_accel) {
+        delta = prev_delta_ + dv * (env_.max_step_accel / dv_norm);
+        // Re-apply step velocity limit in case prev_delta_ + dv pushed norm slightly past max_step_delta
+        const double dnorm2 = delta.norm();
+        if (env_.max_step_delta > 0.0 && dnorm2 > env_.max_step_delta) {
+          delta = delta * (env_.max_step_delta / dnorm2);
+          vel_clamped = true;
+        }
+        accel_clamped = true;
+      }
+    }
+    p = current_pos + delta;
+  };
+
+  clamp_kinematics();
+
+  // 4. Re-verify safety boundaries after kinematic clamping: alternating nudge-free projection converges to the
+  //    intersection of workspace/CBF safety and kinematic limits; safety always overrides accel if unachievable.
+  for (int repair = 0; repair < 3; ++repair) {
+    const bool out_ws = (p.x < -wx - 1e-12 || p.x > wx + 1e-12 || p.y < -wy - 1e-12 || p.y > wy + 1e-12);
+    const bool unsafe_seg = (signed_zone_clearance(current_pos, false) >= 0.0 &&
+                             segment_zone_clearance(current_pos, p, false) < 0.0);
+    if (!out_ws && !unsafe_seg) break;
+    project_safety_once(false);
+    clamp_kinematics();
+  }
+
+  // Re-enforce workspace + nudge-free CBF + step-delta radial shrink (segment scaling preserves safety).
+  if (p.x < -wx - 1e-12 || p.x > wx + 1e-12 || p.y < -wy - 1e-12 || p.y > wy + 1e-12 ||
+      (signed_zone_clearance(current_pos, false) >= 0.0 && segment_zone_clearance(current_pos, p, false) < 0.0)) {
+    project_safety_once(false);
+    Vec2 delta = p - current_pos;
+    const double dnorm = delta.norm();
+    if (env_.max_step_delta > 0.0 && dnorm > env_.max_step_delta) {
+      delta = delta * (env_.max_step_delta / dnorm);
+      vel_clamped = true;
+      p = current_pos + delta;
     }
   }
 
@@ -295,6 +347,8 @@ ShieldDecision SafetyShield::project(Vec2 current_pos, Vec2 desired_target) noex
     hit_circ = true;
   }
 
+  if (vel_clamped) { out.reason_mask |= kShieldVelocityLimit; ++stats_.velocity_clamps; }
+  if (accel_clamped) { out.reason_mask |= kShieldAccelerationLimit; ++stats_.accel_clamps; }
   if (hit_ws) { out.reason_mask |= kShieldWorkspaceBound; ++stats_.workspace_clamps; }
   if (hit_circ) { out.reason_mask |= kShieldCircleNoGo; ++stats_.circle_projections; }
   if (hit_poly) { out.reason_mask |= kShieldPolygonNoGo; ++stats_.polygon_projections; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 """Zero-copy 128-byte binary telemetry decoder & ROS 2 / UDP bridge for relmw-qnx.
 
@@ -185,13 +185,17 @@ def to_ros2_diagnostic(decoded):
             "values": {
                 "arm": decoded["arm"],
                 "policy": decoded["policy"],
+                "episode": str(decoded["episode"]),
+                "tick": str(decoded["tick"]),
                 "shield_interventions": str(decoded["shield_interventions"]),
                 "min_clearance_mm": str(decoded["min_clearance_mm"]),
                 "release_latency_us": str(decoded["release_latency_us"]),
+                "compute_us": str(decoded["compute_us"]),
                 "robot_reconnects": str(decoded["robot_reconnects"]),
+                "crc32": decoded["crc32"],
             },
         },
-        "pose_topic": "/relmw/end_effector_pose",
+        "pose_topic": "/relmw/pose",
         "pose": {
             "frame_id": "cell_table",
             "position": {"x": decoded["pusher_xy"][0], "y": decoded["pusher_xy"][1], "z": 0.0},
@@ -199,17 +203,83 @@ def to_ros2_diagnostic(decoded):
     }
 
 
-def listen_udp(host="0.0.0.0", port=9870, max_frames=0, timeout_s=5.0, use_ros2=True):
-    """Listen for 128-byte UDP TelemetryFrames, optionally publishing via rclpy if installed."""
-    ros_node = None
+class Ros2Publisher:
+    """Publish decoded 128-byte TelemetryFrames to /relmw/diagnostics and /relmw/pose via rclpy."""
+
+    def __init__(self, node_name="relmw_qnx_bridge"):
+        import rclpy  # type: ignore
+        from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue  # type: ignore
+        from geometry_msgs.msg import PoseStamped  # type: ignore
+
+        self._rclpy = rclpy
+        self._DiagnosticArray = DiagnosticArray
+        self._DiagnosticStatus = DiagnosticStatus
+        self._KeyValue = KeyValue
+        self._PoseStamped = PoseStamped
+        self._owns_init = False
+        if not rclpy.ok():
+            rclpy.init()
+            self._owns_init = True
+        self.node = rclpy.create_node(node_name)
+        self.diag_pub = self.node.create_publisher(DiagnosticArray, "/relmw/diagnostics", 10)
+        self.pose_pub = self.node.create_publisher(PoseStamped, "/relmw/pose", 10)
+
+    def publish(self, decoded):
+        env = to_ros2_diagnostic(decoded)
+        stamp = None
+        if hasattr(self.node, "get_clock"):
+            try:
+                stamp = self.node.get_clock().now().to_msg()
+            except Exception:
+                stamp = None
+
+        diag_arr = self._DiagnosticArray()
+        if stamp is not None and hasattr(diag_arr, "header"):
+            diag_arr.header.stamp = stamp
+        st = self._DiagnosticStatus()
+        lvl = int(env["status"]["level"])
+        ok_const = getattr(self._DiagnosticStatus, "OK", 0)
+        st.level = bytes([lvl]) if isinstance(ok_const, (bytes, bytearray)) else lvl
+        st.name = env["status"]["name"]
+        st.message = env["status"]["message"]
+        st.hardware_id = env["status"]["hardware_id"]
+        st.values = [self._KeyValue(key=str(k), value=str(v)) for k, v in env["status"]["values"].items()]
+        diag_arr.status = [st]
+        self.diag_pub.publish(diag_arr)
+
+        pose_msg = self._PoseStamped()
+        if hasattr(pose_msg, "header"):
+            if stamp is not None:
+                pose_msg.header.stamp = stamp
+            pose_msg.header.frame_id = env["pose"]["frame_id"]
+        pose_msg.pose.position.x = float(env["pose"]["position"]["x"])
+        pose_msg.pose.position.y = float(env["pose"]["position"]["y"])
+        pose_msg.pose.position.z = float(env["pose"]["position"]["z"])
+        if hasattr(pose_msg.pose, "orientation"):
+            pose_msg.pose.orientation.w = 1.0
+        self.pose_pub.publish(pose_msg)
+
+    def close(self):
+        try:
+            self.node.destroy_node()
+        except Exception:
+            pass
+        if self._owns_init:
+            try:
+                if self._rclpy.ok():
+                    self._rclpy.shutdown()
+            except Exception:
+                pass
+
+
+def listen_udp(host="0.0.0.0", port=9870, max_frames=0, timeout_s=5.0, use_ros2=True, on_frame=None):
+    """Listen for 128-byte UDP TelemetryFrames, publishing via rclpy (/relmw/diagnostics, /relmw/pose) when available."""
+    ros_pub = None
     if use_ros2:
         try:
-            import rclpy  # type: ignore
-            if not rclpy.ok():
-                rclpy.init()
-            ros_node = rclpy.create_node("relmw_qnx_bridge")
+            ros_pub = Ros2Publisher()
         except Exception:
-            ros_node = None
+            ros_pub = None
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -229,15 +299,20 @@ def listen_udp(host="0.0.0.0", port=9870, max_frames=0, timeout_s=5.0, use_ros2=
                 continue
             if len(pkt) != FRAME_SIZE:
                 continue
-            d = decode_frame(pkt)
+            try:
+                d = decode_frame(pkt)
+            except ValueError as exc:
+                print(f"[ros2_qnx_bridge] dropped invalid UDP frame: {exc}", file=sys.stderr)
+                continue
+            if ros_pub is not None:
+                ros_pub.publish(d)
+            if on_frame is not None:
+                on_frame(d)
             out.append(d)
     finally:
         sock.close()
-        if ros_node is not None:
-            try:
-                ros_node.destroy_node()
-            except Exception:
-                pass
+        if ros_pub is not None:
+            ros_pub.close()
     return out
 
 
@@ -270,14 +345,17 @@ def main():
     p_ctl.add_argument("command", help="command string, e.g. 'plan push_B,push_A'")
 
     args = ap.parse_args()
-    if args.subcmd == "decode":
-        for d in decode_binary_file(args.bin):
-            payload = to_ros2_diagnostic(d) if args.ros2_envelope else d
-            print(json.dumps(payload, separators=(",", ":")))
-        return 0
-    if args.subcmd == "listen":
-        for d in listen_udp(args.host, args.port, args.max_frames, args.timeout):
-            print(json.dumps(d, separators=(",", ":")), flush=True)
+    try:
+        if args.subcmd == "decode":
+            for d in decode_binary_file(args.bin):
+                payload = to_ros2_diagnostic(d) if args.ros2_envelope else d
+                print(json.dumps(payload, separators=(",", ":")))
+            return 0
+        if args.subcmd == "listen":
+            for d in listen_udp(args.host, args.port, args.max_frames, args.timeout):
+                print(json.dumps(d, separators=(",", ":")), flush=True)
+            return 0
+    except BrokenPipeError:
         return 0
     if args.subcmd == "ctl":
         rc, reply = send_ctl(args.mount, args.command)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // QNX API simulation on Linux, not QNX. See compat/qnx_sim/README.md.
 // timer_create() with a SIGEV_PULSE sigevent: glibc would read sigev_notify == 4 as SIGEV_THREAD_ID, so the QNX

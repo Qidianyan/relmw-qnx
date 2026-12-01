@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Clean-room minimal type signatures transcribed from public QNX SDP 8.0 documentation for host -fsyntax-only checks.
 // Contains NO QNX SDK proprietary header code.

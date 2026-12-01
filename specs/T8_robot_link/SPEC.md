@@ -101,7 +101,7 @@ rm -rf /tmp/relmw_t8 && CC=gcc CXX=g++ cmake -S . -B /tmp/relmw_t8 -G Ninja -DCM
 /tmp/relmw_t8/relmw_bench --n 100 --out /tmp/relmw_t8_bench && cmp /tmp/relmw_t8_bench/episodes.jsonl results/host_linux/episodes.jsonl && cmp /tmp/relmw_t8_bench/summary.json results/host_linux/summary.json && echo BITIDENTICAL
 ```
 Run test_robotd_e2e 3 times in a row; must pass each time. Do not edit results/. Every new file starts with
-`// SPDX-License-Identifier: MIT` and `// Copyright (c) 2026 elidot` (shell: `#` comments). No git commits (the reviewer commits).
+`// SPDX-License-Identifier: Apache-2.0` and `// Copyright (c) 2026 elidot` (shell: `#` comments). No git commits (the reviewer commits).
 Budget: 30 minutes. Write files first, then iterate.
 
 ## Final reply

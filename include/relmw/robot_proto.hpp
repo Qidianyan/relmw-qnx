@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Portable robot-driver wire protocol (checklist C6): fixed-size request/reply messages shared by
 // the supervisor (client) and relmw_robotd (server, in-process loopback or a separate process).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // POSIX (Linux host) control surface: a file-based emulation of the QNX resource manager.
 //   <dir>/status, <dir>/events : rewritten atomically (temp file + rename) by publish()

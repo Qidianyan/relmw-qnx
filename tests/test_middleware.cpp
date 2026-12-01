@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // State-machine tests for ReliabilityMiddleware using a fake robot / policy / verifier (no simulator).
 #include "minitest.hpp"

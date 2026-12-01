@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Small-sample statistics for the paired reliability benchmark.
 // C++ port of reliability_mw/stats.py (Newcombe 1998 intervals, exact McNemar, bootstrap).

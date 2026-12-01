@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Robot driver link (checklist C6): a RobotServer owns the robot (the 2-D push simulator) and the
 // overhead-camera ground truth; clients (RemoteRobot) talk to it over a RobotTransport with the

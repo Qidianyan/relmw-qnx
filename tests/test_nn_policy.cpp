@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Unit & paired S+ benchmark tests for the real trained Tiny-MLP policy (nn_policy.hpp) + 1 kHz Simplex SafetyShield.
 #include "minitest.hpp"
@@ -131,11 +131,21 @@ TEST(nn_policy_showcase_replay_binary_export) {
   CHECK(frames.size() >= 60);
 
   int arm1 = 0, arm2 = 0, arm1_intr = 0, arm2_intr = 0, arm2_shield = 0, link_lost = 0, link_rec = 0;
+  std::int64_t prev_ts_arm1 = -1, prev_ts_arm2 = -1;
+  float min_comp = 1e9f, max_comp = -1.0f;
   for (const auto& f : frames) {
+    CHECK(f.timestamp_ns > 0);
+    CHECK(f.compute_us >= 0.0f && f.release_latency_ns >= 0);
+    min_comp = std::min(min_comp, f.compute_us);
+    max_comp = std::max(max_comp, f.compute_us);
     if (f.arm_id == 1) {
+      CHECK(f.timestamp_ns >= prev_ts_arm1);
+      prev_ts_arm1 = f.timestamp_ns;
       ++arm1;
       if (f.flags & kTelNoGoIntrusion) ++arm1_intr;
     } else if (f.arm_id == 2) {
+      CHECK(f.timestamp_ns >= prev_ts_arm2);
+      prev_ts_arm2 = f.timestamp_ns;
       ++arm2;
       if (f.flags & kTelNoGoIntrusion) ++arm2_intr;
       if (f.flags & kTelShieldIntervened) ++arm2_shield;
@@ -143,6 +153,7 @@ TEST(nn_policy_showcase_replay_binary_export) {
       if (f.flags & kTelRobotReconnected) ++link_rec;
     }
   }
+  CHECK(max_comp > min_comp);  // real steady_clock compute timings vary across ticks (never hardcoded constant)
   CHECK(arm1 > 20 && arm2 > 20);
   CHECK(arm1_intr > 0);      // NaiveRetry hits surgical No-Go Zone
   CHECK(arm2_intr == 0);     // relmw-qnx has 0 intrusions

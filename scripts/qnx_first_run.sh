@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 # First run on QNX 8.0, one command, after the QNX Everywhere license + SDP 8.0 are installed:
 #

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // slog2 logging (QNX 8.0 discontinued syslogd; slogger2 is the system logger). View with: slog2info -b relmw
 #ifdef __QNX__

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 elidot
 # Copy the QNX build to the QEMU target and run the demo + benchmark there.
 #   TARGET=root@<ip> scripts/deploy_qemu.sh

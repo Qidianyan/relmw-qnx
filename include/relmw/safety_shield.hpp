@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // 1 kHz Simplex Physical Safety Shield (Runtime Assurance / Control Barrier Projection).
 //

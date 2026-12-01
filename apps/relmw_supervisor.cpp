@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // relmw_supervisor: the reliability middleware as a real-time supervisor process.
 //
@@ -8,6 +8,7 @@
 //  * Control surface: QNX resource manager /dev/relmw/{status,events,ctl} (Linux host: files + FIFO in /tmp/relmw).
 //  * Logging: slog2 on QNX (`slog2info -b relmw`), stderr on Linux.
 //  * Watchdog: optional HAM self-attach with heartbeat (--ham), plus apps/relmw_ham_setup for restart-on-death.
+//  * Telemetry: pre-allocated 128-byte TelemetryRing + optional non-blocking UDP stream (--telemetry-udp HOST:PORT).
 //  * Robot source: the in-process PushSim2D (default, bit-identical to the benchmark) or the driver process
 //    relmw_robotd over the fixed-size robot link (--robot PATH): one request -> one reply, synchronous, like
 //    QNX MsgSend/MsgReceive/MsgReply. If the link drops mid-episode the episode is re-run from the same seed
@@ -16,6 +17,8 @@
 //   relmw_supervisor [--episodes N] [--period-us 2000] [--arm mw|naive|none] [--nominal] [--prio 40]
 //                    [--sched fifo|sporadic|other] [--mount DIR] [--library FILE] [--report FILE] [--ham]
 //                    [--heartbeat-ms N] [--robot PATH] [--cpu N | --cluster NAME] [--plan push_A,push_B]
+//                    [--shield] [--policy scripted|mlp|mlp_q12] [--preset standard|medical_vial]
+//                    [--telemetry-udp HOST:PORT] [--telemetry-bin FILE]
 #include "relmw/experiment.hpp"
 #include "relmw/latency.hpp"
 #include "relmw/nn_policy.hpp"
@@ -26,19 +29,26 @@
 #include "relmw/safety_shield.hpp"
 #include "relmw/telemetry_bridge.hpp"
 #include "relmw/verifier.hpp"
+#include <algorithm>
+#include <arpa/inet.h>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <fcntl.h>
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <netinet/in.h>
 #include <sstream>
 #include <string>
+#include <sys/socket.h>
 #include <thread>
+#include <unistd.h>
 
 using namespace relmw;
 namespace pf = relmw::platform;
@@ -74,6 +84,21 @@ struct Shared {
 };
 
 Shared S;
+volatile std::sig_atomic_t g_sig_quit = 0;
+
+extern "C" void on_signal(int) {
+  g_sig_quit = 1;
+}
+
+inline bool should_quit() noexcept {
+  return g_sig_quit != 0 || S.quit.load(std::memory_order_relaxed);
+}
+
+std::uint8_t arm_id_of(const std::string& arm) noexcept {
+  if (arm == "none") return 0u;
+  if (arm == "naive") return 1u;
+  return 2u;
+}
 
 const char* platform_name() {
 #if defined(RELMW_QNX_SIM)
@@ -197,35 +222,121 @@ std::string handle_command(const std::string& line) {
 }
 
 // Real-time robot adapter: wraps any RobotAdapter (the in-process PushSim2D or a RemoteRobot over the
-// driver process), paces every tick on the real-time timer, measures release latency + compute time, and
-// services the knock control command. The knock and ticks callbacks adapt to whichever robot is bound.
+// driver process), paces every tick on the real-time timer, measures release latency + compute time,
+// emits 128-byte CRC-32 TelemetryFrames into the pre-allocated ring / non-blocking UDP socket, and
+// services the knock control command.
 class RealtimeRobot : public RobotAdapter {
  public:
-  explicit RealtimeRobot(pf::PeriodicTimer& t) : timer_(t) {}
+  explicit RealtimeRobot(pf::PeriodicTimer& t, TelemetryRing* ring = nullptr, int udp_fd = -1,
+                         sockaddr_in udp_addr = {})
+      : timer_(t), ring_(ring), udp_fd_(udp_fd), udp_addr_(udp_addr) {}
   void bind(RobotAdapter& dev, std::function<void()> knock_cb, std::function<long()> ticks_cb) {
     dev_ = &dev;
     knock_cb_ = std::move(knock_cb);
     ticks_cb_ = std::move(ticks_cb);
   }
+  void set_telemetry_target(int ep, std::uint8_t arm_id, std::uint8_t pol_kind, bool shield_on,
+                            SafetyShield* shield, ShieldedRobotAdapter* shield_adapter) noexcept {
+    tel_ep_ = ep;
+    tel_arm_id_ = arm_id;
+    tel_pol_kind_ = pol_kind;
+    tel_shield_on_ = shield_on;
+    shield_ = shield;
+    shield_adapter_ = shield_adapter;
+    tel_subtask_id_ = 0;
+    tel_attempt_ = 0;
+    tel_strat_id_ = 0;
+    tel_fail_mode_ = 0;
+    tel_corr_ = false;
+  }
+  void set_telemetry_context(std::uint8_t subtask_id, std::uint8_t attempt, std::uint8_t strat_id,
+                             std::uint8_t fail_mode, bool corr) noexcept {
+    tel_subtask_id_ = subtask_id;
+    tel_attempt_ = attempt;
+    tel_strat_id_ = strat_id;
+    tel_fail_mode_ = fail_mode;
+    tel_corr_ = corr;
+  }
+  void emit_telemetry(const Obs& obs, Vec2 target, std::int64_t ts_ns, std::int64_t late_ns,
+                      std::int64_t compute_ns, std::uint32_t reconnects, std::uint16_t extra_flags) noexcept {
+    if (!ring_) return;
+    TelemetryFrame f{};
+    f.flags = (tel_shield_on_ ? kTelShieldEnabled : 0u) | extra_flags;
+    if (shield_adapter_ && tel_shield_on_ && shield_adapter_->last_decision().intervened()) {
+      f.flags |= kTelShieldIntervened;
+    }
+    if (tel_corr_) f.flags |= kTelCorrelatedFail;
+    f.episode = tel_ep_;
+    f.timestamp_ns = ts_ns;
+    f.release_latency_ns = late_ns;
+    f.pusher_xy[0] = static_cast<float>(obs.pusher.x);
+    f.pusher_xy[1] = static_cast<float>(obs.pusher.y);
+    const Vec2 des = shield_adapter_ ? shield_adapter_->last_desired() : target;
+    const Vec2 safe = shield_adapter_ ? shield_adapter_->last_decision().safe_target : target;
+    f.desired_xy[0] = static_cast<float>(des.x);
+    f.desired_xy[1] = static_cast<float>(des.y);
+    f.safe_xy[0] = static_cast<float>(safe.x);
+    f.safe_xy[1] = static_cast<float>(safe.y);
+    f.obj_xy[0] = static_cast<float>(obs.obj[0].x);
+    f.obj_xy[1] = static_cast<float>(obs.obj[0].y);
+    f.obj_xy[2] = static_cast<float>(obs.obj[1].x);
+    f.obj_xy[3] = static_cast<float>(obs.obj[1].y);
+    const Vec2 g0 = goal_of(0), g1 = goal_of(1);
+    f.goal_xy[0] = static_cast<float>(g0.x);
+    f.goal_xy[1] = static_cast<float>(g0.y);
+    f.goal_xy[2] = static_cast<float>(g1.x);
+    f.goal_xy[3] = static_cast<float>(g1.y);
+    f.min_clearance_m = shield_ ? static_cast<float>(shield_->signed_zone_clearance(obs.pusher, false)) : 1.0f;
+    f.compute_us = static_cast<float>(compute_ns) / 1000.0f;
+    f.shield_interventions = shield_ ? static_cast<std::uint32_t>(shield_->stats().interventions) : 0u;
+    f.robot_reconnects = reconnects;
+    f.shield_reason_mask = shield_adapter_ ? static_cast<std::uint16_t>(shield_adapter_->last_decision().reason_mask) : 0u;
+    f.arm_id = tel_arm_id_;
+    f.strategy_id = tel_strat_id_;
+    f.failure_mode = tel_fail_mode_;
+    f.subtask_id = tel_subtask_id_;
+    f.attempt = tel_attempt_;
+    f.policy_kind = tel_pol_kind_;
+    f.tick = static_cast<std::uint64_t>(last_ticks_);
+    ring_->emit(f);
+    if (udp_fd_ >= 0) {
+      (void)::sendto(udp_fd_, &f, sizeof f, 0, reinterpret_cast<const sockaddr*>(&udp_addr_), sizeof udp_addr_);
+    }
+  }
   Obs get_obs() override { return dev_->get_obs(); }
   Vec2 robot_pose() override { return dev_->robot_pose(); }
   void move_robot_to(Vec2 pose, int steps) override {
-    for (int k = 0; k < steps; ++k) { step(pose); if ((dev_->robot_pose() - pose).norm() < 0.01) break; }
+    for (int k = 0; k < steps; ++k) {
+      if (should_quit()) break;
+      step(pose);
+      if ((dev_->robot_pose() - pose).norm() < 0.01) break;
+    }
   }
   Obs step(Vec2 target) override {
-    if (last_wake_) S.compute.record(pf::now_ns() - last_wake_);   // work done since the previous release
+    const std::int64_t now_before = pf::now_ns();
+    const bool has_compute = (last_wake_ != 0);
+    const std::int64_t compute_ns = has_compute && now_before > last_wake_ ? (now_before - last_wake_) : 0;
     std::int64_t late = timer_.wait_tick();
     last_wake_ = pf::now_ns();
-    if (late < 0) { S.quit = true; return dev_->get_obs(); }
+    if (late < 0 || should_quit()) { S.quit = true; return dev_->get_obs(); }
+    bool do_knock = false;
+    std::uint32_t reconnects_now = 0;
     {
       std::lock_guard<std::mutex> g(S.mu);
+      if (has_compute) S.compute.record(compute_ns);   // work done since the previous release, guarded by S.mu
       S.lat.record(late);
       ++S.ticks;
-      if (S.knock) { S.knock = false; if (knock_cb_) knock_cb_(); }
-      if (ticks_cb_) last_ticks_ = ticks_cb_();      // event log line prints the robot's tick count
+      if (S.knock) { S.knock = false; do_knock = true; }
+      reconnects_now = static_cast<std::uint32_t>(S.robot_link_errors);
     }
+    if (do_knock && knock_cb_) knock_cb_();
+    if (ticks_cb_) last_ticks_ = ticks_cb_();          // event log line prints the robot's tick count
     heartbeat_if_due();
-    return dev_->step(target);
+    const std::int64_t t_step0 = pf::now_ns();
+    Obs o = dev_->step(target);
+    const std::int64_t step_ns = std::max<std::int64_t>(0, pf::now_ns() - t_step0);
+    emit_telemetry(o, target, last_wake_, late, has_compute ? compute_ns : step_ns, reconnects_now, 0u);
+    return o;
   }
   long robot_ticks() const { return last_ticks_; }
  private:
@@ -235,6 +346,20 @@ class RealtimeRobot : public RobotAdapter {
   std::function<long()> ticks_cb_;
   std::int64_t last_wake_ = 0;
   long last_ticks_ = 0;
+  TelemetryRing* ring_ = nullptr;
+  int udp_fd_ = -1;
+  sockaddr_in udp_addr_{};
+  SafetyShield* shield_ = nullptr;
+  ShieldedRobotAdapter* shield_adapter_ = nullptr;
+  int tel_ep_ = 0;
+  std::uint8_t tel_arm_id_ = 2;
+  std::uint8_t tel_pol_kind_ = 0;
+  bool tel_shield_on_ = false;
+  std::uint8_t tel_subtask_id_ = 0;
+  std::uint8_t tel_attempt_ = 0;
+  std::uint8_t tel_strat_id_ = 0;
+  std::uint8_t tel_fail_mode_ = 0;
+  bool tel_corr_ = false;
 };
 
 }  // namespace
@@ -243,6 +368,7 @@ int main(int argc, char** argv) {
   int episodes = 20, prio = 40, heartbeat_ms = kHeartbeatPeriodMs;
   std::int64_t period_ns = 2000000;
   std::string sched = "fifo", report, library, robot_path, cluster, plan_flag;
+  std::string telemetry_udp, telemetry_bin;
   bool ham = false;
 #ifdef __QNX__
   std::string mount = "/dev/relmw";
@@ -279,15 +405,54 @@ int main(int argc, char** argv) {
       if (pr == "standard") S.preset = CellPreset::Standard;
       else if (pr == "medical_vial") S.preset = CellPreset::MedicalVial;
       else { std::fprintf(stderr, "unknown --preset %s\n", pr.c_str()); return 2; }
+    } else if (a == "--telemetry-udp" || a == "--udp") {
+      telemetry_udp = next();
+    } else if (a == "--telemetry-bin") {
+      telemetry_bin = next();
     }
     else { std::fprintf(stderr, "see header of apps/relmw_supervisor.cpp for usage\n"); return 2; }
   }
+  std::signal(SIGINT, on_signal);
+  std::signal(SIGTERM, on_signal);
   const bool robot_mode = !robot_path.empty();
   heartbeat_period_ns = heartbeat_ms * 1000000LL;
   pf::log_init("relmw");
   pf::log(pf::Level::Info, "relmw_supervisor start: platform=%s period_us=%lld sched=%s prio=%d episodes=%d robot=%s",
           platform_name(), (long long)(period_ns / 1000), sched.c_str(), prio, episodes,
           robot_mode ? robot_path.c_str() : "in-process");
+
+  TelemetryRing telemetry_ring(4096);
+  int udp_fd = -1;
+  sockaddr_in udp_addr{};
+  if (!telemetry_udp.empty()) {
+    std::string host = "127.0.0.1";
+    std::string port_s = telemetry_udp;
+    const size_t colon = telemetry_udp.rfind(':');
+    if (colon != std::string::npos) {
+      host = telemetry_udp.substr(0, colon);
+      port_s = telemetry_udp.substr(colon + 1);
+    }
+    const int port = std::atoi(port_s.c_str());
+    if (port <= 0 || port > 65535) {
+      std::fprintf(stderr, "invalid --telemetry-udp %s\n", telemetry_udp.c_str());
+      return 2;
+    }
+    std::memset(&udp_addr, 0, sizeof udp_addr);
+    udp_addr.sin_family = AF_INET;
+    udp_addr.sin_port = htons(static_cast<std::uint16_t>(port));
+    if (::inet_pton(AF_INET, host.c_str(), &udp_addr.sin_addr) != 1) {
+      std::fprintf(stderr, "invalid IPv4 host in --telemetry-udp: %s\n", host.c_str());
+      return 2;
+    }
+    udp_fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    if (udp_fd >= 0) {
+      const int fl = ::fcntl(udp_fd, F_GETFL, 0);
+      if (fl >= 0) ::fcntl(udp_fd, F_SETFL, fl | O_NONBLOCK);
+      pf::log(pf::Level::Info, "128-B UDP telemetry active -> %s:%d", host.c_str(), port);
+    } else {
+      pf::log(pf::Level::Warn, "UDP telemetry socket creation failed: %s", std::strerror(errno));
+    }
+  }
 
   CorrelationAwareRetry lib;
   if (!library.empty()) {
@@ -320,7 +485,7 @@ int main(int argc, char** argv) {
   // affinity). Warn and continue on failure.
   if (!cluster.empty()) {
     std::string ce;
-    if (pf::set_thread_cluster(cluster, &ce)) S.cluster = cluster;
+    if (pf::set_thread_cluster(cluster, &ce)) { std::lock_guard<std::mutex> g(S.mu); S.cluster = cluster; }
     else pf::log(pf::Level::Warn, "set_thread_cluster(%s) failed: %s (continuing on default affinity)",
                  cluster.c_str(), ce.c_str());
   }
@@ -328,15 +493,16 @@ int main(int argc, char** argv) {
   if (!plan_flag.empty()) {
     std::vector<std::string> items;
     std::string pe;
-    std::vector<Subtask> dry = S.task_proto;
+    std::vector<Subtask> dry;
+    { std::lock_guard<std::mutex> g(S.mu); dry = S.task_proto; }
     if (!parse_plan(plan_flag, items, &pe) || !apply_plan(dry, items, &pe))
       pf::log(pf::Level::Warn, "--plan %s rejected: %s (using the built-in order)", plan_flag.c_str(), pe.c_str());
-    else S.plan = plan_flag;
+    else { std::lock_guard<std::mutex> g(S.mu); S.plan = plan_flag; }
   }
 
   pf::PeriodicTimer timer(period_ns);
   S.lat.set_deadline(period_ns / 2);    // a release later than half a period counts as a deadline miss
-  RealtimeRobot robot(timer);
+  RealtimeRobot robot(timer, &telemetry_ring, udp_fd, udp_addr);
 
   // Robot link state: the driver process (remote mode) or the in-process simulator (default).
   std::unique_ptr<RobotTransport> transport;
@@ -362,7 +528,7 @@ int main(int argc, char** argv) {
     for (;;) {
       if (connect_remote()) return true;
       for (int k = 0; k < 20; ++k) {
-        if (S.quit.load()) return false;
+        if (should_quit()) { S.quit = true; return false; }
         heartbeat_if_due();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
       }
@@ -370,12 +536,26 @@ int main(int argc, char** argv) {
   };
 
   if (robot_mode) {
-    if (!wait_robot()) { pf::log(pf::Level::Error, "no robot driver at %s; exit", robot_path.c_str()); return 1; }
+    if (!wait_robot()) {
+      pf::log(pf::Level::Error, "no robot driver at %s; exit", robot_path.c_str());
+      if (udp_fd >= 0) ::close(udp_fd);
+      ctl.stop();
+      return 1;
+    }
     { std::lock_guard<std::mutex> g(S.mu); S.robot_desc = robot_path; }
   }
 
-  for (int n = 0; (episodes <= 0 || n < episodes) && !S.quit; ++n) {
-    while (true) { { std::lock_guard<std::mutex> g(S.mu); if (!S.paused || S.quit) break; } timer.wait_tick(); ctl.publish(); heartbeat_if_due(); }
+  for (int n = 0; (episodes <= 0 || n < episodes) && !should_quit(); ++n) {
+    while (true) {
+      {
+        std::lock_guard<std::mutex> g(S.mu);
+        if (!S.paused || should_quit()) break;
+      }
+      timer.wait_tick();
+      ctl.publish();
+      heartbeat_if_due();
+    }
+    if (should_quit()) break;
     int ep = 1000 + n;
     SimConfig sc;
     std::string arm;
@@ -393,7 +573,7 @@ int main(int argc, char** argv) {
     // The failure library learns DURING an episode. If the driver dies mid-episode, the re-run of the same seed must
     // start from the library as it was before the lost attempt, otherwise remote and in-process runs diverge.
     const auto lib_before = lib.lib;
-    while (!done && !S.quit) {
+    while (!done && !should_quit()) {
       // Bind this episode's robot source: the in-process simulator, or a fresh Reset on the driver.
       std::unique_ptr<PushSim2D> sim;                 // local mode only
       RobotAdapter* dev = nullptr;
@@ -413,17 +593,12 @@ int main(int argc, char** argv) {
                    [&, robot_mode] {
                      if (robot_mode) remote->knock(0, Vec2{0.0, -0.10});
                      else sim->knock(0, Vec2{0.0, -0.10});
+                     std::lock_guard<std::mutex> g(S.mu);
                      push_event("CTL knock: cube A displaced 10 cm");
                    },
                    [&, robot_mode]() -> long {
                      return robot_mode ? remote->last_ticks() : sim->ticks();
                    });
-        ScriptedPushPolicy scripted_pol(ecfg.policy_bias_std);
-        TinyMLPPolicy mlp_pol(
-            S.policy_kind == PolicyKind::TinyMLP_Q12 ? MLPInferenceMode::FixedQ12 : MLPInferenceMode::Float32,
-            S.policy_kind == PolicyKind::Scripted ? ecfg.policy_bias_std : 0.12);
-        scripted_pol.new_episode(ep);
-        mlp_pol.new_episode(ep);
         PolicyKind pol_kind_now;
         bool shield_now;
         CellPreset preset_now;
@@ -433,14 +608,24 @@ int main(int argc, char** argv) {
           shield_now = S.shield_on;
           preset_now = S.preset;
         }
+        ScriptedPushPolicy scripted_pol(ecfg.policy_bias_std);
+        TinyMLPPolicy mlp_pol(
+            pol_kind_now == PolicyKind::TinyMLP_Q12 ? MLPInferenceMode::FixedQ12 : MLPInferenceMode::Float32,
+            pol_kind_now == PolicyKind::Scripted ? ecfg.policy_bias_std : 0.12);
+        scripted_pol.new_episode(ep);
+        mlp_pol.new_episode(ep);
         Policy& pol = (pol_kind_now == PolicyKind::Scripted) ? static_cast<Policy&>(scripted_pol)
                                                              : static_cast<Policy&>(mlp_pol);
         SafetyShield ep_shield(preset_now == CellPreset::MedicalVial ? SafetyEnvelope::medical_surgical_fixture()
                                                                      : SafetyEnvelope::industrial_default());
         ShieldedRobotAdapter shielded_robot(robot, ep_shield, shield_now);
-        RobotAdapter& active_robot = (shield_now || preset_now == CellPreset::MedicalVial)
+        const bool use_shield_adapter = (shield_now || preset_now == CellPreset::MedicalVial);
+        RobotAdapter& active_robot = use_shield_adapter
                                          ? static_cast<RobotAdapter&>(shielded_robot)
                                          : static_cast<RobotAdapter&>(robot);
+        robot.set_telemetry_target(ep, arm_id_of(arm), static_cast<std::uint8_t>(pol_kind_now), shield_now,
+                                   use_shield_adapter ? &ep_shield : nullptr,
+                                   use_shield_adapter ? &shielded_robot : nullptr);
         MiddlewareConfig mc;
         mc.max_retries = arm == "none" ? 0 : 3;
         mc.seed = ep;
@@ -457,11 +642,22 @@ int main(int argc, char** argv) {
           std::snprintf(line, sizeof line, "ep=%d tick=%ld %s %s attempt=%d strategy=%s mode=%s%s", ep, robot.robot_ticks(), to_string(e.type),
                         e.subtask.c_str(), e.attempt, e.strategy.c_str(), to_string(e.mode), e.correlated ? " (correlated)" : "");
           pf::log(e.type == EventType::Escalate ? pf::Level::Warn : pf::Level::Info, "%s", line);
-          std::lock_guard<std::mutex> g(S.mu);
-          if (!e.subtask.empty()) S.cur_subtask = e.subtask;
-          S.cur_attempt = e.attempt;
-          if (!e.strategy.empty()) S.cur_strategy = e.strategy;
-          push_event(line);
+          const std::uint8_t sub_id = (e.subtask == "push_B") ? 1u : 0u;
+          robot.set_telemetry_context(sub_id, static_cast<std::uint8_t>(std::max(0, e.attempt)),
+                                      strategy_to_id(e.strategy.c_str()), static_cast<std::uint8_t>(e.mode), e.correlated);
+          std::uint32_t rec_cnt = 0;
+          {
+            std::lock_guard<std::mutex> g(S.mu);
+            if (!e.subtask.empty()) S.cur_subtask = e.subtask;
+            S.cur_attempt = e.attempt;
+            if (!e.strategy.empty()) S.cur_strategy = e.strategy;
+            push_event(line);
+            rec_cnt = static_cast<std::uint32_t>(S.robot_link_errors);
+          }
+          if (e.type == EventType::SubtaskOk || e.type == EventType::EpisodeDone) {
+            const std::uint16_t fl = (e.type == EventType::SubtaskOk) ? kTelSubtaskSuccess : kTelEpisodeDone;
+            robot.emit_telemetry(robot.get_obs(), robot.robot_pose(), pf::now_ns(), 0, 0, rec_cnt, fl);
+          }
         });
         auto task = make_task(*truth, ep);
         {
@@ -498,18 +694,22 @@ int main(int argc, char** argv) {
         // reconnect, and re-run the SAME episode seed from the start (task-level recovery is the
         // middleware's own rollback/retry, which stays untouched).
         pf::log(pf::Level::Error, "robot link lost: %s", e.what());
+        std::uint32_t rec_cnt = 0;
         {
           std::lock_guard<std::mutex> g(S.mu);
           push_event("ROBOT LINK LOST");
           ++S.robot_link_errors;
+          rec_cnt = static_cast<std::uint32_t>(S.robot_link_errors);
         }
+        robot.emit_telemetry(Obs{}, Vec2{0.0, 0.0}, pf::now_ns(), 0, 0, rec_cnt, kTelRobotLinkLost);
         lib.lib = lib_before;       // undo what the lost attempt taught the library
         remote.reset();
         transport.reset();
         if (!wait_robot()) break;   // quit during reconnect
+        robot.emit_telemetry(Obs{}, Vec2{0.0, 0.0}, pf::now_ns(), 0, 0, rec_cnt, kTelRobotReconnected);
       }
     }
-    if (S.quit) break;
+    if (should_quit()) break;
     {
       std::lock_guard<std::mutex> g(S.mu);
       ++S.episodes; S.success += gt; S.recovered += (gt && rep.n_failures() > 0);
@@ -536,9 +736,17 @@ int main(int argc, char** argv) {
       << ",\"sched\":\"" << sched << "\",\"priority\":" << prio << ",\"cluster\":\"" << S.cluster
       << "\",\"episodes\":" << S.episodes << ",\"success\":" << S.success
       << ",\"recovered\":" << S.recovered << ",\"escalated\":" << S.escalated << ",\"ticks\":" << S.ticks
-      << ",\"release_latency\":" << S.lat.to_json() << ",\"compute_per_tick\":" << S.compute.to_json() << "}\n";
+      << ",\"release_latency\":" << S.lat.to_json() << ",\"release_bins\":" << S.lat.bins_json()
+      << ",\"compute_per_tick\":" << S.compute.to_json() << "}\n";
   }
+  if (!telemetry_bin.empty()) {
+    if (!telemetry_ring.save_binary(telemetry_bin.c_str()))
+      pf::log(pf::Level::Warn, "failed to save telemetry ring to %s", telemetry_bin.c_str());
+  }
+  if (udp_fd >= 0) ::close(udp_fd);
+  // Grace window so a client issuing `quit` via ctl can read back the "OK quit" reply before /dev/relmw detaches.
+  if (S.quit.load()) std::this_thread::sleep_for(std::chrono::milliseconds(40));
   ctl.stop();
-  pf::log(pf::Level::Info, "relmw_supervisor exit");
+  pf::log(pf::Level::Info, "relmw_supervisor exit (telemetry_frames=%u)", telemetry_ring.total_emitted());
   return 0;
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Unit tests of compat/qnx_sim (QNX API simulation on Linux, not QNX): the message-passing, pulse, timer, resmgr and
 // slog2 subset behaves the way src/platform/qnx/*.cpp expects from the QNX 8.0 documentation.

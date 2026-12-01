@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Paired benchmark: same policy, same episode seeds, same verifier; three arms.
 //   single_pass      : no retries (verifier only sequences subtasks)   = "no middleware"

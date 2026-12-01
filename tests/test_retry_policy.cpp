@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Unit tests for the retry policies (naive replay + correlation-aware failure library).
 #include "relmw/retry_policy.hpp"

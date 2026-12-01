@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // QNX API simulation on Linux, not QNX.
 // qnxsim_io: what `cat PATH` and `echo TEXT > PATH` do on QNX, for paths served by a simulated resource manager:

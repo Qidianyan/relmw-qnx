@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // OS-specific entry points for the robot driver link (checklist C6). Kept free of POSIX/QNX
 // includes so this header is portable; each platform provides the same two functions:

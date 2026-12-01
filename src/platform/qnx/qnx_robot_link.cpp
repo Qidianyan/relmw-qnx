@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // QNX SDP 8.0 robot driver link (checklist C6): relmw_robotd is a resource manager at /dev/robot0; the supervisor
 // open()s it and sends each fixed-size RobotRequest as an out-of-band _IO_MSG message with MsgSend(); the driver answers

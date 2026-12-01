@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // relmw_bench: paired N-episode benchmark (none / naive retry / middleware). Runs on Linux, macOS, and QNX 8.0.
 //   relmw_bench [--n 100] [--warmup 40] [--bias 0.15] [--policy scripted|mlp|mlp_q12]

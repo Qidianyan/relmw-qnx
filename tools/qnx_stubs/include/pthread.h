@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // QNX 8.0 cluster API (C Library Reference: pthread_cluster_set(), pthread_cluster_set_and_inherit(),
 // pthread_cluster_get_runmask(); Programmer's Guide "Processor affinity, clusters, runmasks, and inherit masks").

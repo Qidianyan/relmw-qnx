@@ -31,7 +31,11 @@ else()
 endif()
 message(STATUS "relmw: target system = ${CMAKE_SYSTEM_NAME} (QNX layer: ${RELMW_QNX_LAYER}, QNX API simulation: ${RELMW_QNX_SIM})")
 
-add_compile_options(-Wall -Wextra)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|QCC")
+  add_compile_options(-Wall -Wextra -Werror)
+else()
+  add_compile_options(-Wall -Wextra)
+endif()
 if(RELMW_QNX_SIM)
   add_compile_definitions(__QNX__ RELMW_QNX_SIM=1)
   find_package(Threads REQUIRED)
@@ -98,6 +102,9 @@ target_link_libraries(relmw_bench relmw_core)
 
 add_executable(relmw_supervisor apps/relmw_supervisor.cpp)
 target_link_libraries(relmw_supervisor relmw_platform)
+if(RELMW_QNX)
+  target_link_libraries(relmw_supervisor socket)
+endif()
 
 # Robot driver process (owns the simulator + ground truth; supervisor talks to it over the robot link).
 # POSIX: AF_UNIX SOCK_SEQPACKET socket; QNX: resource manager /dev/robot0 (_IO_MSG + MsgReply, src/platform/qnx/qnx_robot_link.cpp).
@@ -148,6 +155,17 @@ elseif(NOT RELMW_QNX)
   if(Python3_FOUND)
     add_test(NAME test_dashboard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_make_dashboard.py)
     find_program(RELMW_CHROME NAMES google-chrome chromium chromium-browser)
+    if(NOT RELMW_CHROME)
+      file(GLOB _PW_CHROMIUM_LIST
+        "$ENV{HOME}/Library/Caches/ms-playwright/chromium-*/chrome-mac*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+        "$ENV{HOME}/.cache/ms-playwright/chromium-*/chrome-linux*/chrome"
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      )
+      list(LENGTH _PW_CHROMIUM_LIST _PW_LEN)
+      if(_PW_LEN GREATER 0)
+        list(GET _PW_CHROMIUM_LIST 0 RELMW_CHROME)
+      endif()
+    endif()
     if(RELMW_CHROME)
       add_test(NAME test_dashboard_browser COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_dashboard_browser.sh ${RELMW_CHROME})
     endif()

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // POSIX transport for the robot driver link: one AF_UNIX SOCK_SEQPACKET socket (message boundaries,
 // like QNX messages). One client at a time is enough. The serve loop polls with a 100 ms timeout so

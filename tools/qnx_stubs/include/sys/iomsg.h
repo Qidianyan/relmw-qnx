@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // QNX 8.0 <sys/iomsg.h> subset: the _IO_MSG out-of-band message header ("Handling out-of-band (_IO_MSG) messages",
 // Writing a Resource Manager; "User-defined message I/O function handler", Getting Started). Values are placeholders.

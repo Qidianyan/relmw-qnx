@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // Latency / jitter statistics for the real-time control loop (portable, allocation-free record()).
 #pragma once
@@ -25,12 +25,15 @@ class LatencyStats {
   std::uint64_t deadline_misses() const { return over_thr_; }
   // {"count":..,"min_ns":..,"mean_ns":..,"p50_ns":..,"p99_ns":..,"p999_ns":..,"max_ns":..,"deadline_ns":..,"deadline_misses":..}
   std::string to_json() const;
+  // Exact 7-bin distribution JSON array summing to count().
+  std::string bins_json() const;
 
   static int bucket_of(std::int64_t ns);
   static std::int64_t bucket_upper(int b);
   static constexpr int kBuckets = 1024;
  private:
   std::vector<std::uint64_t> h_;
+  std::uint64_t exact_bins_[7]{};
   std::uint64_t count_ = 0;
   std::int64_t min_ = 0, max_ = 0;
   long double sum_ = 0;

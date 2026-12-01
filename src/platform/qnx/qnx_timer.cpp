@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 elidot
 // QNX SDP 8.0 native timing + scheduling + HAM watchdog.
 //  * Periodic tick = kernel timer (timer_create, CLOCK_MONOTONIC) delivering a PULSE to a private channel;
