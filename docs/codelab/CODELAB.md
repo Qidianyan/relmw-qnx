@@ -321,14 +321,16 @@ Real measured output (`results/host_splus/summary.json`, `TinyMLPPolicy` FP32, `
 A QNX resource manager turns your supervisor into standard POSIX pathnames — any operator shell, HMI, or test harness can inspect state with `cat` and toggle policies or inject faults with `echo`:
 
 ```cpp
-// src/platform/qnx/qnx_resmgr.cpp (lines 112–131)
-impl_->dpp = dispatch_create();
+// src/platform/qnx/qnx_resmgr.cpp (lines 180–215)
+impl_->chid = ChannelCreate(_NTO_CHF_UNBLOCK | _NTO_CHF_DISCONNECT);
+impl_->dpp  = dispatch_create_channel(impl_->chid, 0);
 iofunc_func_init(_RESMGR_CONNECT_NFUNCS, &impl_->connect_funcs,
                  _RESMGR_IO_NFUNCS, &impl_->io_funcs);
-impl_->io_funcs.read    = relmw_io_read;
-impl_->io_funcs.read64  = relmw_io_read;   // QNX 8.0 routes _IO_READ64 to read64
-impl_->io_funcs.write   = relmw_io_write;
-impl_->io_funcs.write64 = relmw_io_write;  // QNX 8.0 routes _IO_WRITE64 to write64
+impl_->io_funcs.read      = relmw_io_read;
+impl_->io_funcs.read64    = relmw_io_read;     // QNX 8.0 routes _IO_READ64 to read64
+impl_->io_funcs.write     = relmw_io_write;
+impl_->io_funcs.write64   = relmw_io_write;    // QNX 8.0 routes _IO_WRITE64 to write64
+impl_->io_funcs.close_ocb = relmw_io_close_ocb; // prunes per-OCB snapshot on close
 
 iofunc_attr_init(&impl_->attr_status, S_IFNAM | 0444, nullptr, nullptr);
 iofunc_attr_init(&impl_->attr_events, S_IFNAM | 0444, nullptr, nullptr);
@@ -340,8 +342,8 @@ resmgr_attach(impl_->dpp, &rattr, "/dev/relmw/ctl",    _FTYPE_ANY, 0, &connect_f
 ```
 
 Notice two QNX 8.0 security and consistency details in `qnx_resmgr.cpp`:
-1. **Offset-0 atomic snapshot:** `relmw_io_read()` refreshes `snap_status` / `snap_events` only when `ocb->offset == 0`, so multi-chunk `cat` reads never see torn state.
-2. **Overflow-safe message-length validation:** Before `resmgr_msgget()`, `relmw_io_write()` rejects negative or header-short `srcmsglen` (`ctp->info.srcmsglen < offset + sizeof(io_write_t)`) to prevent unsigned underflow, then validates `nbytes > srcmsglen - offset - sizeof(io_write_t)` with `EBADMSG`.
+1. **Per-OCB offset-0 atomic snapshot:** `relmw_io_read()` captures a fresh status/events snapshot into `ocb_snaps[ocb]` only when `ocb->offset == 0` (and `relmw_io_close_ocb()` erases it on close), so concurrent multi-chunk `cat` readers stay isolated and never see torn state.
+2. **Overflow-safe message-length validation:** Before `resmgr_msgget()`, `relmw_io_write()` guards negative signed `srcmsglen`/`offset` via `std::is_signed_v` and rejects `off > src_len || src_len - off < sizeof(io_write_t)` to prevent unsigned underflow, then validates `nbytes > src_len - off - sizeof(io_write_t)` with `EBADMSG`.
    Also publishes 128-B UDP telemetry via `--telemetry-udp HOST:PORT` (`TelemetryRing` + non-blocking `sendto`) to `tools/ros2_qnx_bridge.py` (`/relmw/diagnostics` and `/relmw/pose`).
 
 ### 4.2 Process-Isolated Robot Driver: `/dev/robot0` (`src/platform/qnx/qnx_robot_link.cpp`)
@@ -358,8 +360,13 @@ int robot_io_msg(resmgr_context_t* ctp, io_msg_t* msg, RESMGR_OCB_T* ocb) {
   if (ctp->rcvid == 0) return ENOTSUP;                   // refuse combine messages
   if (msg->i.mgrid != kQnxRobotMgrId) return ENOSYS;     // _IOMGR_PRIVATE_BASE + 0x52
   if (!(ocb->ioflag & _IO_FLAG_WR)) return EPERM;        // _IO_MSG bypasses iofunc_*_verify!
-  if (ctp->info.srcmsglen < ctp->offset + sizeof(RobotRequest)) return EBADMSG;
-  if (ctp->info.dstmsglen < sizeof(RobotReply)) return EMSGSIZE;
+  if constexpr (std::is_signed_v<decltype(ctp->info.srcmsglen)>) { if (ctp->info.srcmsglen < 0) return EBADMSG; }
+  if constexpr (std::is_signed_v<decltype(ctp->info.dstmsglen)>) { if (ctp->info.dstmsglen < 0) return EMSGSIZE; }
+  if constexpr (std::is_signed_v<decltype(ctp->offset)>) { if (ctp->offset < 0) return EBADMSG; }
+  const size_t src_len = static_cast<size_t>(ctp->info.srcmsglen), dst_len = static_cast<size_t>(ctp->info.dstmsglen);
+  const size_t off = static_cast<size_t>(ctp->offset);
+  if (off > src_len || src_len - off < sizeof(RobotRequest)) return EBADMSG;
+  if (dst_len < sizeof(RobotReply)) return EMSGSIZE;
   RobotRequest req;
   if (resmgr_msgget(ctp, &req, sizeof req, 0) < (ssize_t)sizeof req) return EBADMSG;
   RobotReply rep{};
@@ -374,7 +381,7 @@ int robot_io_msg(resmgr_context_t* ctp, io_msg_t* msg, RESMGR_OCB_T* ocb) {
 **Option A — Rehearse the exact `#ifdef __QNX__` code path locally (`RELMW_QNX_SIM=1`):**
 
 ```bash
-export RELMW_QNX_SIM=1 QNXSIM_IO="$PWD/build-sim/qnxsim_io" QNXSIM_ROOT=/tmp/qnxsim-lab
+export RELMW_QNX_SIM=1 QNXSIM_IO="$PWD/build-sim/qnxsim_io" QNXSIM_ROOT=/tmp/qnxsim-lab RELMW_MOUNT=/dev/relmw
 rm -rf "$QNXSIM_ROOT" && mkdir -p "$QNXSIM_ROOT"
 
 ./build-sim/relmw_robotd --path /dev/robot0 &
@@ -386,12 +393,12 @@ sleep 0.5
 SUP_PID=$!
 sleep 1
 
-scripts/relmwctl status
-scripts/relmwctl fault percep_bias
-scripts/relmwctl shield on
-scripts/relmwctl plan push_B,push_A
-scripts/relmwctl events 10
-scripts/relmwctl quit
+scripts/relmwctl -m /dev/relmw status
+scripts/relmwctl -m /dev/relmw fault percep_bias
+scripts/relmwctl -m /dev/relmw shield on
+scripts/relmwctl -m /dev/relmw plan push_B,push_A
+scripts/relmwctl -m /dev/relmw events 10
+scripts/relmwctl -m /dev/relmw quit
 kill "$ROBOTD_PID" 2>/dev/null || true
 ```
 
@@ -529,7 +536,7 @@ QNX_SDP=~/qnx800 bash scripts/run_qnx80_evidence_pack.sh --keep-vm
 
 ```bash
 source ~/qnx800/qnxsdp-env.sh
-cmake -S . -B build-qnx-aarch64le -G Ninja \
+cmake -S . -B build-qnx-aarch64le \
   -DCMAKE_TOOLCHAIN_FILE=cmake/qnx-aarch64le.cmake \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror"

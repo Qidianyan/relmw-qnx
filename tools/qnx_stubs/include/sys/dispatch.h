@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 elidot
 #pragma once
 #include <sys/iofunc.h>
 #include <sys/resmgr.h>

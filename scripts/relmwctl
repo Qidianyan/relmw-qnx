@@ -16,12 +16,19 @@ set -u
 
 usage() {
   echo "usage: relmwctl [-m DIR] status | events [N] | fault <none|bump|percep_bias|slippery|random|nominal>" >&2
-  echo "                 | plan <push_A[,push_B...]> | arm <mw|naive|none> | knock | pause | resume | reset-stats | quit | watch [SECONDS]" >&2
+  echo "                 | plan <push_A[,push_B...]> | arm <mw|naive|none> | shield <on|off> | policy <scripted|mlp|mlp_q12>" >&2
+  echo "                 | knock | pause | resume | reset-stats | quit | watch [SECONDS]" >&2
 }
 
 DIR=${RELMW_MOUNT:-}
 if [ -z "$DIR" ]; then
-  if [ -d /dev/relmw ]; then DIR=/dev/relmw; else DIR=/tmp/relmw; fi
+  if [ "${RELMW_QNX_SIM:-0}" = 1 ] && [ -S "${QNXSIM_ROOT:-/tmp/qnxsim-$(id -u)}/dev/relmw/status" ]; then
+    DIR=/dev/relmw
+  elif [ -d /dev/relmw ]; then
+    DIR=/dev/relmw
+  else
+    DIR=/tmp/relmw
+  fi
 fi
 
 while [ $# -gt 0 ]; do

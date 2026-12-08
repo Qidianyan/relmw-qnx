@@ -108,7 +108,7 @@ for i in $(seq 1 30); do "${SSH[@]}" true 2>/dev/null && break; sleep 2; done
 
 # ---- 4 deploy + 5 run ------------------------------------------------------------------------------------------
 run_step 04_deploy bash -c "$(printf '%q ' "${SSH[@]}") 'rm -rf /data/relmw/out; mkdir -p /data/relmw/bin' && \
-  $(printf '%q ' "${SCP[@]}") $B/relmw_supervisor $B/relmw_bench $B/relmw_ham_setup $B/test_* root@$IP:/data/relmw/bin/ && \
+  $(printf '%q ' "${SCP[@]}") $B/relmw_supervisor $B/relmw_bench $B/relmw_robotd $B/relmw_ham_setup $B/test_* root@$IP:/data/relmw/bin/ && \
   $(printf '%q ' "${SCP[@]}") scripts/target/relmw_target_run.sh root@$IP:/data/relmw/"
 run_step 05_target_run "${SSH[@]}" "sh /data/relmw/relmw_target_run.sh /data/relmw"
 

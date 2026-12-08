@@ -488,12 +488,12 @@ footer.page-foot{
         <div class="hstat" role="listitem">
           <div class="k">MLP Field Recovery</div>
           <div class="v">93 / 100</div>
-          <div class="s">+15.0 pp · McNemar p = 0.000275</div>
+          <div class="s">+16.0 pp · McNemar p = 0.000145</div>
         </div>
         <div class="hstat" role="listitem">
           <div class="k">Automated Test Gate</div>
           <div class="v ok">40 / 40</div>
-          <div class="s">22 Host + 17 QNX_SIM · 0 warnings</div>
+          <div class="s">23 Host + 17 QNX_SIM · 0 warnings</div>
         </div>
       </div>
     </section>
@@ -1030,9 +1030,11 @@ io_funcs.write64 = relmw_io_write;   <span class="tok-c">// QNX 8.0 routes 64-bi
 <span class="tok-f">resmgr_attach</span>(dpp, &amp;rattr, <span class="tok-s">"/dev/relmw/events"</span>, _FTYPE_ANY, <span class="tok-n">0</span>, &amp;connect_funcs, &amp;io_funcs, &amp;attr_events);
 <span class="tok-f">resmgr_attach</span>(dpp, &amp;rattr, <span class="tok-s">"/dev/relmw/ctl"</span>,    _FTYPE_ANY, <span class="tok-n">0</span>, &amp;connect_funcs, &amp;io_funcs, &amp;attr_ctl);
 
-<span class="tok-c">// In relmw_io_write(): prevent unsigned underflow &amp; reject truncated IPC payloads</span>
-<span class="tok-k">if</span> (ctp-&gt;info.srcmsglen &lt; (<span class="tok-k">decltype</span>(ctp-&gt;info.srcmsglen))(off + <span class="tok-k">sizeof</span>(io_write_t))) <span class="tok-k">return</span> EBADMSG;
-<span class="tok-k">if</span> (nbytes &gt; (<span class="tok-k">size_t</span>)ctp-&gt;info.srcmsglen - off - <span class="tok-k">sizeof</span>(io_write_t)) <span class="tok-k">return</span> EBADMSG;
+<span class="tok-c">// In relmw_io_write(): prevent signed/unsigned underflow &amp; reject truncated IPC payloads</span>
+<span class="tok-k">if constexpr</span> (std::is_signed_v&lt;<span class="tok-k">decltype</span>(ctp-&gt;info.srcmsglen)&gt;) { <span class="tok-k">if</span> (ctp-&gt;info.srcmsglen &lt; <span class="tok-n">0</span>) <span class="tok-k">return</span> EBADMSG; }
+<span class="tok-k">const</span> <span class="tok-k">size_t</span> src_len = <span class="tok-k">static_cast</span>&lt;<span class="tok-k">size_t</span>&gt;(ctp-&gt;info.srcmsglen), off = <span class="tok-k">static_cast</span>&lt;<span class="tok-k">size_t</span>&gt;(ctp-&gt;offset);
+<span class="tok-k">if</span> (off &gt; src_len || src_len - off &lt; <span class="tok-k">sizeof</span>(io_write_t)) <span class="tok-k">return</span> EBADMSG;
+<span class="tok-k">if</span> (nbytes &gt; src_len - off - <span class="tok-k">sizeof</span>(io_write_t)) <span class="tok-k">return</span> EBADMSG;
 <span class="tok-f">resmgr_msgget</span>(ctp, buf, n, <span class="tok-k">sizeof</span>(msg-&gt;i));</pre>
       </div>
 
@@ -1063,7 +1065,7 @@ dispatch_t* dpp = <span class="tok-f">dispatch_create_channel</span>(chid, DISPA
           <div class="code-meta"><span class="code-lang">bash · QNX API simulation</span><span>Rehearse the real #ifdef __QNX__ resmgr path locally</span></div>
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
-<pre class="code">export RELMW_QNX_SIM=1 QNXSIM_IO="$PWD/build-sim/qnxsim_io" QNXSIM_ROOT=/tmp/qnxsim-lab
+<pre class="code">export RELMW_QNX_SIM=1 QNXSIM_IO="$PWD/build-sim/qnxsim_io" QNXSIM_ROOT=/tmp/qnxsim-lab RELMW_MOUNT=/dev/relmw
 rm -rf "$QNXSIM_ROOT" &amp;&amp; mkdir -p "$QNXSIM_ROOT"
 
 ./build-sim/relmw_robotd --path /dev/robot0 &amp;
@@ -1073,11 +1075,11 @@ ROBOTD_PID=$! ; sleep 0.5
   --robot /dev/robot0 --mount /dev/relmw --library /tmp/qnxsim-lib.txt &amp;
 sleep 1
 
-scripts/relmwctl status
-scripts/relmwctl fault percep_bias
-scripts/relmwctl plan push_B,push_A
-scripts/relmwctl events 10
-scripts/relmwctl quit
+scripts/relmwctl -m /dev/relmw status
+scripts/relmwctl -m /dev/relmw fault percep_bias
+scripts/relmwctl -m /dev/relmw plan push_B,push_A
+scripts/relmwctl -m /dev/relmw events 10
+scripts/relmwctl -m /dev/relmw quit
 kill "$ROBOTD_PID" 2&gt;/dev/null || true</pre>
       </div>
 
@@ -1263,8 +1265,9 @@ QNX_SDP=~/qnx800 bash scripts/run_qnx80_evidence_pack.sh --keep-vm
 
 <span class="tok-c"># Raspberry Pi 5 (aarch64le) cross-build:</span>
 source ~/qnx800/qnxsdp-env.sh
-cmake -S . -B build-qnx-aarch64le -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE=cmake/qnx-aarch64le.cmake -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror"
+cmake -S . -B build-qnx-aarch64le \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/qnx-aarch64le.cmake -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror"
 cmake --build build-qnx-aarch64le --parallel</pre>
       </div>
 

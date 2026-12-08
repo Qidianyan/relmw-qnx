@@ -249,6 +249,10 @@ class RealtimeRobot : public RobotAdapter {
     tel_fail_mode_ = 0;
     tel_corr_ = false;
   }
+  void clear_telemetry_targets() noexcept {
+    shield_ = nullptr;
+    shield_adapter_ = nullptr;
+  }
   void set_telemetry_context(std::uint8_t subtask_id, std::uint8_t attempt, std::uint8_t strat_id,
                              std::uint8_t fail_mode, bool corr) noexcept {
     tel_subtask_id_ = subtask_id;
@@ -576,6 +580,8 @@ int main(int argc, char** argv) {
     // start from the library as it was before the lost attempt, otherwise remote and in-process runs diverge.
     const auto lib_before = lib.lib;
     while (!done && !should_quit()) {
+      // Clear non-owning episode telemetry pointers before starting/retrying so catch() never dereferences freed stack objects.
+      robot.clear_telemetry_targets();
       // Bind this episode's robot source: the in-process simulator, or a fresh Reset on the driver.
       std::unique_ptr<PushSim2D> sim;                 // local mode only
       RobotAdapter* dev = nullptr;
@@ -625,6 +631,11 @@ int main(int argc, char** argv) {
         RobotAdapter& active_robot = use_shield_adapter
                                          ? static_cast<RobotAdapter&>(shielded_robot)
                                          : static_cast<RobotAdapter&>(robot);
+        // RAII guard declared AFTER ep_shield & shielded_robot so it clears robot's raw pointers BEFORE they unwind.
+        struct TelemetryTargetGuard {
+          RealtimeRobot& r;
+          ~TelemetryTargetGuard() noexcept { r.clear_telemetry_targets(); }
+        } tel_guard{robot};
         robot.set_telemetry_target(ep, arm_id_of(arm), static_cast<std::uint8_t>(pol_kind_now), shield_now,
                                    use_shield_adapter ? &ep_shield : nullptr,
                                    use_shield_adapter ? &shielded_robot : nullptr);

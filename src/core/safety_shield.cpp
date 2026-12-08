@@ -50,7 +50,7 @@ struct PolyContact {
 
 inline PolyContact query_convex_polygon(const ConvexPolygonZone& poly, Vec2 p) noexcept {
   PolyContact res;
-  const int n = poly.n_verts;
+  const int n = std::min(poly.n_verts, kMaxPolyVerts);
   if (!poly.active || n < 3) return res;
 
   bool inside = true;
@@ -178,12 +178,13 @@ double SafetyShield::segment_zone_clearance(Vec2 a, Vec2 b, bool include_margin)
   }
   for (int i = 0; i < env_.n_polygons && i < kMaxNoGoPolygons; ++i) {
     const auto& pz = env_.polygons[i];
-    if (!pz.active || pz.n_verts < 3) continue;
+    const int nv = std::min(pz.n_verts, kMaxPolyVerts);
+    if (!pz.active || nv < 3) continue;
     const double r_eff = env_.tool_radius + (include_margin ? pz.margin : 0.0);
     // Exact distance between segment [a, b] and every polygon edge (plus endpoint interior checks above).
-    for (int k = 0; k < pz.n_verts; ++k) {
+    for (int k = 0; k < nv; ++k) {
       const Vec2 e0 = pz.verts[k];
-      const Vec2 e1 = pz.verts[(k + 1) % pz.n_verts];
+      const Vec2 e1 = pz.verts[(k + 1) % nv];
       const double d = segment_segment_dist(a, b, e0, e1);
       const double c = d - r_eff;
       if (c < min_c) min_c = c;
