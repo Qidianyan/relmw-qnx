@@ -1155,7 +1155,7 @@ ham_condition_t* hi = <span class="tok-f">ham_condition</span>(hb, CONDHBEATMISS
           <button type="button" class="copy-btn" data-copy>Copy</button>
         </div>
 <pre class="code"><span class="tok-c"># Inspect verified 128-byte IEEE CRC-32 TelemetryFrame records (82,176 B total)</span>
-python3 tools/ros2_qnx_bridge.py decode results/host_splus/replay_showcase.bin | head -n 5
+python3 tools/ros2_qnx_bridge.py decode --bin results/host_splus/replay_showcase.bin | head -n 5
 
 <span class="tok-c"># Run UDP bridge (auto-publishes /relmw/diagnostics &amp; /relmw/pose with rclpy, or JSONL offline)</span>
 python3 tools/test_ros2_bridge.py</pre>
@@ -1167,7 +1167,7 @@ python3 tools/test_ros2_bridge.py</pre>
           <span class="pill light-ok" data-chk-summary="5">0 / 2 checked</span>
         </div>
         <div class="chk-items">
-          <label class="chk-row"><input type="checkbox" data-chk="5-a"><span><strong>128-byte CRC-32 telemetry &amp; ROS 2 bridge tests PASS</strong><span class="cmd">./build-host/test_telemetry_bridge &amp;&amp; python3 tools/test_ros2_bridge.py</span><span class="exp">Expected: 3 C++ cases + 3 Python tests OK (single-bit CRC flip rejected, UDP loopback verified).</span></span></label>
+          <label class="chk-row"><input type="checkbox" data-chk="5-a"><span><strong>128-byte CRC-32 telemetry &amp; ROS 2 bridge tests PASS</strong><span class="cmd">./build-host/test_telemetry_bridge &amp;&amp; python3 tools/test_ros2_bridge.py</span><span class="exp">Expected: 3 C++ cases + 4 Python tests OK (single-bit CRC flip rejected, live UDP &rarr; ROS 2 /relmw/diagnostics &amp; /relmw/pose E2E verified).</span></span></label>
           <label class="chk-row"><input type="checkbox" data-chk="5-b"><span><strong>Isolated <code class="inline">relmw_robotd</code> 3x crash-recovery E2E PASS</strong><span class="cmd">sh tests/test_robotd_e2e.sh ./build-host/relmw_robotd ./build-host/relmw_supervisor</span><span class="exp">Expected: zero lost episodes and identical failure library after 3 driver kills.</span></span></label>
         </div>
       </div>

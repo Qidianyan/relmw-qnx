@@ -28,6 +28,7 @@
 #include <sys/dispatch.h>
 #include <sys/iomsg.h>
 #include <sys/neutrino.h>
+#include <type_traits>
 #include <unistd.h>
 
 namespace relmw {
@@ -62,8 +63,20 @@ int robot_io_msg(resmgr_context_t* ctp, io_msg_t* msg, RESMGR_OCB_T* ocb) {
   if (ctp->rcvid == 0) return ENOTSUP;                               // combine message: refuse (8.0 guidance)
   if (msg->i.mgrid != kQnxRobotMgrId) return ENOSYS;                 // not for us
   if (!(ocb->ioflag & _IO_FLAG_WR)) return EPERM;                    // _IO_MSG has no verify helper: check open mode
-  if (ctp->info.srcmsglen < ctp->offset + sizeof(RobotRequest)) return EBADMSG;
-  if (ctp->info.dstmsglen < sizeof(RobotReply)) return EMSGSIZE;
+  if constexpr (std::is_signed_v<decltype(ctp->info.srcmsglen)>) {
+    if (ctp->info.srcmsglen < 0) return EBADMSG;
+  }
+  if constexpr (std::is_signed_v<decltype(ctp->info.dstmsglen)>) {
+    if (ctp->info.dstmsglen < 0) return EMSGSIZE;
+  }
+  if constexpr (std::is_signed_v<decltype(ctp->offset)>) {
+    if (ctp->offset < 0) return EBADMSG;
+  }
+  const size_t src_len = static_cast<size_t>(ctp->info.srcmsglen);
+  const size_t dst_len = static_cast<size_t>(ctp->info.dstmsglen);
+  const size_t off = static_cast<size_t>(ctp->offset);
+  if (off > src_len || src_len - off < sizeof(RobotRequest)) return EBADMSG;
+  if (dst_len < sizeof(RobotReply)) return EMSGSIZE;
   RobotRequest req;
   if (resmgr_msgget(ctp, &req, sizeof req, 0) < (ssize_t)sizeof req) return EBADMSG;
   req.hdr.type = 0;                                                  // back to the portable header for RobotServer

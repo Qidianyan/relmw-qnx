@@ -331,7 +331,8 @@ def main():
     sub = ap.add_subparsers(dest="subcmd", required=True)
 
     p_dec = sub.add_parser("decode", help="decode a binary .bin file of 128-byte TelemetryFrames to JSONL")
-    p_dec.add_argument("--bin", required=True, help="input binary file")
+    p_dec.add_argument("--bin", dest="bin_flag", help="input binary file")
+    p_dec.add_argument("bin_pos", nargs="?", help="input binary file (positional alias for --bin)")
     p_dec.add_argument("--ros2-envelope", action="store_true", help="emit ROS 2 DiagnosticStatus envelopes")
 
     p_lis = sub.add_parser("listen", help="listen on UDP for live 128-byte TelemetryFrames")
@@ -347,7 +348,10 @@ def main():
     args = ap.parse_args()
     try:
         if args.subcmd == "decode":
-            for d in decode_binary_file(args.bin):
+            bin_path = args.bin_flag or args.bin_pos
+            if not bin_path:
+                ap.error("decode requires --bin FILE or positional FILE")
+            for d in decode_binary_file(bin_path):
                 payload = to_ros2_diagnostic(d) if args.ros2_envelope else d
                 print(json.dumps(payload, separators=(",", ":")))
             return 0

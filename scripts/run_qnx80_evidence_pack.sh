@@ -127,7 +127,13 @@ fi
 
 # ---- 2. Cross-compile all C++17 targets with qcc/q++ (-Wall -Wextra -Werror) --------------------------------
 B="$ROOT/build-qnx-$ARCH"
-run_step 03_cross_build cmake -S "$ROOT" -B "$B" -G "${CMAKE_GENERATOR:-Ninja}" \
+GEN_ARGS=()
+if [ -n "${CMAKE_GENERATOR:-}" ]; then
+  GEN_ARGS=(-G "$CMAKE_GENERATOR")
+elif command -v ninja >/dev/null 2>&1; then
+  GEN_ARGS=(-G Ninja)
+fi
+run_step 03_cross_build cmake -S "$ROOT" -B "$B" "${GEN_ARGS[@]}" \
     -DCMAKE_TOOLCHAIN_FILE="$ROOT/cmake/qnx-$ARCH.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror"

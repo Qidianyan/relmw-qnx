@@ -9,6 +9,7 @@ ARCH="${1:-x86_64}"
 QNX_SDP="${QNX_SDP:-$HOME/qnx800}"
 # shellcheck disable=SC1091
 source "$QNX_SDP/qnxsdp-env.sh"
+NJOBS=$(command -v nproc >/dev/null 2>&1 && nproc || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 cmake -S . -B "build-qnx-$ARCH" -DCMAKE_TOOLCHAIN_FILE="cmake/qnx-$ARCH.cmake" -DCMAKE_BUILD_TYPE=Release
-cmake --build "build-qnx-$ARCH" -j"$(nproc)"
+cmake --build "build-qnx-$ARCH" -j"$NJOBS"
 file "build-qnx-$ARCH/relmw_supervisor" "build-qnx-$ARCH/relmw_bench" || true

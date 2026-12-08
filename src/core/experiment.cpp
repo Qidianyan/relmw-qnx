@@ -416,7 +416,7 @@ class TelemetryRecordingRobot : public RobotAdapter {
   void emit_marker(std::uint16_t extra_flags) {
     Obs tr = truth_.truth();
     TelemetryFrame f{};
-    f.flags = (srobot_.enforcing() ? kTelShieldEnabled : 0u) | extra_flags;
+    f.flags = static_cast<std::uint16_t>((srobot_.enforcing() ? kTelShieldEnabled : kTelNone) | extra_flags);
     f.episode = ep_;
     f.timestamp_ns = last_ts_ns_ > 0
                          ? last_ts_ns_

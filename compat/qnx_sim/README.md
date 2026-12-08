@@ -4,7 +4,7 @@
 > It shows that relmw's QNX-specific source files (`src/platform/qnx/*`, `apps/relmw_robotd.cpp`) compile,
 > link and behave correctly *as programs*. It does not show anything about QNX timing, scheduling,
 > priority inheritance, security policies or the QNX kernel itself. Real QNX numbers come only from the
-> QNX 8.0 target runs in `results/qnx/` (placeholders until the target run).
+> QNX 8.0 target runs in `results/qnx_qemu_x86_64/` (captured via `scripts/run_qnx80_evidence_pack.sh` once SDP 8.0 is installed).
 
 ## What it is
 
@@ -18,7 +18,7 @@ implement the subset of the QNX 8.0 API used by relmw, on top of Linux AF_UNIX `
 | `MsgSend` / `MsgReceive` / `MsgReply` / `MsgError` | one framed record per message; `rcvid` = the server-side fd |
 | `MsgSendPulse` / `MsgReceivePulse` / `struct _pulse` | a pulse record (code, value); messages arriving during `MsgReceivePulse` are queued for the next `MsgReceive` |
 | `SIGEV_PULSE_INIT`, `MsgRegisterEvent`, `timer_create/settime/delete` (`CLOCK_MONOTONIC`) | a timer thread on `steady_clock` that sends a pulse per expiry; `MsgRegisterEvent` accepts and ignores the event |
-| `resmgr_attach` / `resmgr_detach`, `dispatch_*`, `iofunc_*` (read/write verify, `_IO_READ`, `_IO_WRITE`, `_IO_MSG`, `_RESMGR_NPARTS`, `_RESMGR_NOREPLY`) | a filesystem socket at `$QNXSIM_ROOT<path>`; `open()` of that path from a simulated program connects to it (an `_IO_CONNECT` record carrying the open mode), and an OCB with `ioflag` is kept per connection |
+| `resmgr_attach` / `resmgr_detach`, `dispatch_*`, `iofunc_*` (read/write verify, `_IO_READ`, `_IO_WRITE`, `_IO_MSG`, `_RESMGR_NPARTS`, `_RESMGR_NOREPLY`) | a filesystem socket under `$QNXSIM_ROOT` (e.g. `$QNXSIM_ROOT/dev/relmw/status`); `open()` of that path from a simulated program connects to it (an `_IO_CONNECT` record carrying the open mode), and an OCB with `ioflag` is kept per connection |
 | `slog2_register`, `slog2f` / `vslog2f` | appends text lines to `$QNXSIM_ROOT/slog2/<buffer set>.log` (verbosity filter applied); `qnxsim_slog2info` prints them |
 | `pthread_cluster_*`, `ThreadCtl(_NTO_TCTL_RUNMASK_GET_AND_SET)` | Linux CPU affinity |
 | `ham_*` | prints "HAM not simulated" and returns success (no process restart) |
@@ -31,7 +31,7 @@ implement the subset of the QNX 8.0 API used by relmw, on top of Linux AF_UNIX `
 ```sh
 cmake -S code -B build_sim -DRELMW_QNX_SIM=ON
 cmake --build build_sim -j
-ctest --test-dir build_sim          # 14 tests, incl. test_qnx_sim, test_sim_e2e, test_sim_bench_identical
+ctest --test-dir build_sim          # 17 tests, incl. test_qnx_sim, test_sim_e2e, test_sim_bench_identical
 ```
 
 `RELMW_QNX_SIM=ON` defines `__QNX__` and `RELMW_QNX_SIM=1` globally, so the **same `#ifdef __QNX__` sources**

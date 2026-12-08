@@ -12,6 +12,7 @@
 // Needs PROCMGR_AID_PATHSPACE (root on the mkqnximage target).
 #ifdef __QNX__
 #include "relmw/platform.hpp"
+#include <algorithm>
 #include <atomic>
 #include <deque>
 #include <errno.h>
@@ -121,6 +122,9 @@ static int relmw_io_write(resmgr_context_t* ctp, io_write_t* msg, RESMGR_OCB_T* 
   if constexpr (std::is_signed_v<decltype(ctp->info.srcmsglen)>) {
     if (ctp->info.srcmsglen < 0) return EBADMSG;
   }
+  if constexpr (std::is_signed_v<decltype(ctp->offset)>) {
+    if (ctp->offset < 0) return EBADMSG;
+  }
   const size_t src_len = static_cast<size_t>(ctp->info.srcmsglen);
   const size_t off = static_cast<size_t>(ctp->offset);
   if (off > src_len || src_len - off < sizeof(io_write_t)) return EBADMSG;
@@ -147,6 +151,7 @@ static int relmw_io_close_ocb(resmgr_context_t*, void*, RESMGR_OCB_T* ocb) {
   if (im && ocb) {
     std::lock_guard<std::mutex> lk(im->io_mu);
     im->ocb_snaps.erase(ocb);
+    im->ocb_order.erase(std::remove(im->ocb_order.begin(), im->ocb_order.end(), ocb), im->ocb_order.end());
   }
   return EOK;
 }
@@ -180,6 +185,7 @@ bool ControlSurface::start(std::string* err) {
   impl_->chid = ChannelCreate(_NTO_CHF_UNBLOCK | _NTO_CHF_DISCONNECT);
   if (impl_->chid == -1) {
     if (err) *err = strerror(errno);
+    g_impl.store(nullptr);
     return false;
   }
   impl_->dpp = dispatch_create_channel(impl_->chid, 0);

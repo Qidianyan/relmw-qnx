@@ -261,7 +261,7 @@ class RealtimeRobot : public RobotAdapter {
                       std::int64_t compute_ns, std::uint32_t reconnects, std::uint16_t extra_flags) noexcept {
     if (!ring_) return;
     TelemetryFrame f{};
-    f.flags = (tel_shield_on_ ? kTelShieldEnabled : 0u) | extra_flags;
+    f.flags = static_cast<std::uint16_t>((tel_shield_on_ ? kTelShieldEnabled : kTelNone) | extra_flags);
     if (shield_adapter_ && tel_shield_on_ && shield_adapter_->last_decision().intervened()) {
       f.flags |= kTelShieldIntervened;
     }
@@ -468,6 +468,9 @@ int main(int argc, char** argv) {
     S.task_proto = make_task(proto, 0);
   }
 
+  // Configure latency deadline before starting the control-surface thread so status_text() never races with it.
+  S.lat.set_deadline(period_ns / 2);    // a release later than half a period counts as a deadline miss
+
   pf::ControlSurface ctl(mount, {[&] { return status_text(period_ns, S.lib_entries.load(), library); }, events_text, handle_command});
   std::string err;
   if (!ctl.start(&err)) pf::log(pf::Level::Warn, "control surface unavailable: %s", err.c_str());
@@ -501,7 +504,6 @@ int main(int argc, char** argv) {
   }
 
   pf::PeriodicTimer timer(period_ns);
-  S.lat.set_deadline(period_ns / 2);    // a release later than half a period counts as a deadline miss
   RealtimeRobot robot(timer, &telemetry_ring, udp_fd, udp_addr);
 
   // Robot link state: the driver process (remote mode) or the in-process simulator (default).

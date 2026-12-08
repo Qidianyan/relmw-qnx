@@ -16,7 +16,7 @@
 ## Hands-on 6-Step QNX OS 8.0 Codelab (`Best Codelab / Tutorial`)
 - **Developer Markdown Codelab:** [`docs/codelab/CODELAB.md`](docs/codelab/CODELAB.md) — 60-minute hands-on walkthrough covering `MsgReceivePulse` + `ChannelCreate(_NTO_CHF_PRIVATE)` + `SCHED_SPORADIC` + `pthread_cluster_set`, O(1) zero-allocation Simplex CBF safety shield (`SafetyShield::project()`), `/dev/relmw` & `/dev/robot0` (`resmgr_attach` + `_IO_MSG`), dual-layer `HAM` self-healing, `slog2`, 128-byte CRC-32 ROS 2 telemetry, and least-privilege `secpol` hardening, with concrete verification checkpoints at every step.
 - **Interactive Zero-CDN Web Codelab:** [`docs/codelab/index.html`](docs/codelab/index.html) — offline interactive guide with one-click copy-code buttons, persistent step progress tracker, live **1 kHz Timing/Jitter & `SCHED_SPORADIC` Budget Verifier**, interactive **Simplex CBF Safety Shield Sandbox**, and **QNX 8.0 `secpol` Access Checker**.
-- **Interactive Dual-Screen Replay Dashboard:** [`docs/dashboard.html`](docs/dashboard.html) · **Demo Video (2m 41s):** [YouTube](https://youtu.be/kLAHQDBODiU)
+- **Interactive Dual-Screen Replay Dashboard:** [`docs/dashboard.html`](docs/dashboard.html) · **Demo Video (2m 43s):** [YouTube](https://youtu.be/kLAHQDBODiU)
 
 ## What it does
 Learned robot policies fail in the long tail, and their failures are **correlated**: after a plain
@@ -64,6 +64,16 @@ failure library warmed on 40 held-out seeds and frozen. Field condition = per-ep
 Perception-bias episodes: 0/21 without middleware, 1/21 with naive retry, 19/21 with relmw
 (fixed by the `relocalize` strategy, then applied pro-actively to the next subtask).
 The verifier had 0 false positives against ground truth. These are simulation numbers, not robot data.
+
+S+ Medical Surgical-Fixture benchmark (`TinyMLPPolicy` FP32, `8 -> 32 -> 32 -> 2`, 1,410 frozen parameters, `--preset medical_vial --shield --bias 0.12`, N = 100 paired seeds; full output: `results/host_splus/`):
+
+| condition | arm (N = 100 paired) | task success (95% CI) | zero-intrusion episodes | total zone intrusions | shield pulses | min clearance | mean steps |
+|---|---|---|---|---|---|---|---|
+| nominal | single_pass (no shield) | 100/100 (96.3–100.0%) | 0/100 (0.0%) | 741 | 0 | -41.99 mm | 97.55 |
+| nominal | **relmw + 1 kHz CBF shield** | **100/100** (96.3–100.0%) | **100/100 (100.0%)** | **0** | 3,373 | **+6.55 mm** | 100.80 |
+| field | single_pass (no shield) | 77/100 (67.8–84.2%) | 1/100 (1.0%) | 762 | 0 | -41.91 mm | 123.65 |
+| field | naive_retry (no shield) | 78/100 (68.9–85.0%, p = 1.0) | 0/100 (0.0%) | 1,345 (1.77x worse) | 0 | -41.91 mm | 279.11 |
+| field | **relmw + 1 kHz CBF shield** | **93/100** (86.3–96.6%, +16 pp, McNemar p = 0.000145) | **100/100 (100.0%)** | **0** | 6,662 | **+3.00 mm** | **201.84** |
 
 The results are bit-identical between a GCC/libstdc++ build and a Clang/libc++ build (the simulator and
 statistics use a self-contained xoshiro256** RNG, not `<random>` distributions).
@@ -117,12 +127,13 @@ Binaries built this way report `QNX API simulation on Linux (not QNX)` in `statu
 measurements**: no priority inheritance, no kernel blocking states, no secure-event validation, no secpol, no HAM, and
 the timer is a Linux thread. See `compat/qnx_sim/README.md` for the full list of differences with links to the 8.0 docs.
 
-## Build and run (QNX SDP 8.0, QEMU x86_64) — to be validated
-One command after the SDP is installed (build → image → boot → tests, bench, RT runs, resmgr demo, slog2, HAM → collect):
+## Build and run (QNX SDP 8.0, QEMU x86_64) — ready for licensed SDP 8.0 target execution
+One command after installing QNX SDP 8.0 (cross-build with `qcc`/`q++` → `secpolcompile` → SMP QEMU image → target tests, N=100 standard + S+ medical_vial benchmarks, 5-way 1 kHz RT runs, `tracelogger` `.kev`, resmgr/slog2/HAM crash recovery → SHA-256 evidence bundle & dashboard refresh):
 ```bash
-QNX_SDP=~/qnx800 scripts/qnx_first_run.sh --preflight   # checks prerequisites only
-QNX_SDP=~/qnx800 scripts/qnx_first_run.sh               # logs in results/qnx_qemu_x86_64/first_run_<UTC>/
+QNX_SDP=~/qnx800 bash scripts/run_qnx80_evidence_pack.sh --preflight   # read-only prerequisite check
+QNX_SDP=~/qnx800 bash scripts/run_qnx80_evidence_pack.sh --keep-vm     # full QNX 8.0 QEMU evidence pack
 ```
+(Legacy minimal pipeline: `QNX_SDP=~/qnx800 scripts/qnx_first_run.sh`.)
 Individual steps:
 ```bash
 QNX_SDP=~/qnx800 scripts/build_qnx.sh x86_64     # qcc/q++ via cmake/qnx-x86_64.cmake

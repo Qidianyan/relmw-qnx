@@ -12,7 +12,13 @@ if [ -z "${CC:-}" ]; then
 fi
 if command -v cmake >/dev/null 2>&1; then
   NJOBS=$(command -v nproc >/dev/null 2>&1 && nproc || sysctl -n hw.ncpu 2>/dev/null || echo 4)
-  cmake -S . -B build-host -G "${CMAKE_GENERATOR:-Ninja}" -DCMAKE_BUILD_TYPE=Release
+  GEN_ARGS=()
+  if [ -n "${CMAKE_GENERATOR:-}" ]; then
+    GEN_ARGS=(-G "$CMAKE_GENERATOR")
+  elif command -v ninja >/dev/null 2>&1; then
+    GEN_ARGS=(-G Ninja)
+  fi
+  cmake -S . -B build-host "${GEN_ARGS[@]}" -DCMAKE_BUILD_TYPE=Release
   cmake --build build-host -j"$NJOBS"
   (cd build-host && ctest --output-on-failure)
 else

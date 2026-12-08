@@ -12,7 +12,7 @@ feedback_link: https://github.com/Qidianyan/relmw-qnx/issues
 # Build a 1 kHz Zero-Allocation Simplex Safety Supervisor on QNX OS 8.0
 
 > **Codelab Overview:** In 6 hands-on steps (~60 minutes), you will build, inspect, test, and harden **`relmw-qnx`** — a real-time Runtime Assurance (Simplex) safety shield and correlation-aware reliability supervisor for Physical AI robot manipulation on **QNX OS 8.0**.  
-> **Companion Assets:** [Interactive Web Codelab (`index.html`)](index.html) · [Live Results & Dual-Screen Replay Dashboard (`../dashboard.html`)](../dashboard.html) · [Architecture Diagram (`../architecture.svg`)](../architecture.svg) · [Demo Video (`2m 41s`, YouTube)](https://youtu.be/kLAHQDBODiU) · [Source Repository](https://github.com/Qidianyan/relmw-qnx)
+> **Companion Assets:** [Interactive Web Codelab (`index.html`)](index.html) · [Live Results & Dual-Screen Replay Dashboard (`../dashboard.html`)](../dashboard.html) · [Architecture Diagram (`../architecture.svg`)](../architecture.svg) · [Demo Video (`2m 43s`, YouTube)](https://youtu.be/kLAHQDBODiU) · [Source Repository](https://github.com/Qidianyan/relmw-qnx)
 
 | Track | Duration | Target Platforms | Language & Tooling |
 | :--- | :---: | :--- | :--- |
@@ -472,7 +472,7 @@ Every control tick can emit a fixed `alignas(8)` **`128`-byte `TelemetryFrame`**
 Decode the real 642-frame (`82,176 B`) S+ replay binary or start the ROS 2 / UDP bridge:
 
 ```bash
-python3 tools/ros2_qnx_bridge.py decode results/host_splus/replay_showcase.bin | head -n 5
+python3 tools/ros2_qnx_bridge.py decode --bin results/host_splus/replay_showcase.bin | head -n 5
 # Live UDP bridge (auto-publishes /relmw/diagnostics & /relmw/pose with rclpy, or JSONL offline):
 # python3 tools/ros2_qnx_bridge.py listen --port 19555
 ```
@@ -484,7 +484,7 @@ python3 tools/test_ros2_bridge.py
 sh tests/test_robotd_e2e.sh ./build-host/relmw_robotd ./build-host/relmw_supervisor
 ```
 
-- **PASS criteria:** `test_telemetry_bridge` (`3 cases, 0 failed`: exact `sizeof == 128` layout, single-bit CRC-32 rejection, UDP loopback zero-copy), `test_ros2_bridge.py` (`3 tests OK`), and `test_robotd_e2e.sh` (3× driver crash & deterministic reconnect recovery).
+- **PASS criteria:** `test_telemetry_bridge` (`3 cases, 0 failed`: exact `sizeof == 128` layout, single-bit CRC-32 rejection, UDP loopback zero-copy), `test_ros2_bridge.py` (`4 tests OK`, incl. live `relmw_supervisor --telemetry-udp` → `Ros2Publisher` `/relmw/diagnostics` & `/relmw/pose` E2E), and `test_robotd_e2e.sh` (3× driver crash & deterministic reconnect recovery).
 
 ---
 
@@ -570,4 +570,4 @@ CXX=clang++ bash scripts/run_qnx80_evidence_pack.sh --host-verify
 ## Next Steps
 - Explore the interactive browser version of this guide with live **1 kHz Timing/Jitter Verifier** and **CBF Safety Shield Sandbox**: [`docs/codelab/index.html`](index.html).
 - Replay the 642-frame 128-byte binary surgical trajectory comparison: [`docs/dashboard.html`](../dashboard.html).
-- Watch the 2m 41s architecture & live verification walkthrough: [`https://youtu.be/kLAHQDBODiU`](https://youtu.be/kLAHQDBODiU).
+- Watch the 2m 43s architecture & live verification walkthrough: [`https://youtu.be/kLAHQDBODiU`](https://youtu.be/kLAHQDBODiU).
