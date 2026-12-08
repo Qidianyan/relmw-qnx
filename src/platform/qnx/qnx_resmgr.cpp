@@ -32,6 +32,16 @@ namespace relmw::platform {
 namespace {
 constexpr int kStopPulseCode = _PULSE_CODE_MINAVAIL + 1;
 constexpr size_t kMaxOcbSnapshots = 64;
+
+template <typename T>
+inline bool is_negative_len(T v) noexcept {
+  if constexpr (std::is_signed_v<T>) {
+    return v < 0;
+  } else {
+    (void)v;
+    return false;
+  }
+}
 }  // namespace
 
 struct ControlSurface::Impl {
@@ -118,13 +128,8 @@ static int relmw_io_write(resmgr_context_t* ctp, io_write_t* msg, RESMGR_OCB_T* 
   if (!im) return EBADF;
   if (ocb->attr != &im->attr_ctl) return EROFS;
   size_t nbytes = _IO_WRITE_GET_NBYTES(msg);
-  // Guard against signed negative srcmsglen and unsigned underflow before subtraction.
-  if constexpr (std::is_signed_v<decltype(ctp->info.srcmsglen)>) {
-    if (ctp->info.srcmsglen < 0) return EBADMSG;
-  }
-  if constexpr (std::is_signed_v<decltype(ctp->offset)>) {
-    if (ctp->offset < 0) return EBADMSG;
-  }
+  // Guard against signed negative srcmsglen/offset and unsigned underflow before subtraction.
+  if (is_negative_len(ctp->info.srcmsglen) || is_negative_len(ctp->offset)) return EBADMSG;
   const size_t src_len = static_cast<size_t>(ctp->info.srcmsglen);
   const size_t off = static_cast<size_t>(ctp->offset);
   if (off > src_len || src_len - off < sizeof(io_write_t)) return EBADMSG;

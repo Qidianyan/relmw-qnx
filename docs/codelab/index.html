@@ -1031,7 +1031,7 @@ io_funcs.write64 = relmw_io_write;   <span class="tok-c">// QNX 8.0 routes 64-bi
 <span class="tok-f">resmgr_attach</span>(dpp, &amp;rattr, <span class="tok-s">"/dev/relmw/ctl"</span>,    _FTYPE_ANY, <span class="tok-n">0</span>, &amp;connect_funcs, &amp;io_funcs, &amp;attr_ctl);
 
 <span class="tok-c">// In relmw_io_write(): prevent signed/unsigned underflow &amp; reject truncated IPC payloads</span>
-<span class="tok-k">if constexpr</span> (std::is_signed_v&lt;<span class="tok-k">decltype</span>(ctp-&gt;info.srcmsglen)&gt;) { <span class="tok-k">if</span> (ctp-&gt;info.srcmsglen &lt; <span class="tok-n">0</span>) <span class="tok-k">return</span> EBADMSG; }
+<span class="tok-k">if</span> (<span class="tok-f">is_negative_len</span>(ctp-&gt;info.srcmsglen) || <span class="tok-f">is_negative_len</span>(ctp-&gt;offset)) <span class="tok-k">return</span> EBADMSG;
 <span class="tok-k">const</span> <span class="tok-k">size_t</span> src_len = <span class="tok-k">static_cast</span>&lt;<span class="tok-k">size_t</span>&gt;(ctp-&gt;info.srcmsglen), off = <span class="tok-k">static_cast</span>&lt;<span class="tok-k">size_t</span>&gt;(ctp-&gt;offset);
 <span class="tok-k">if</span> (off &gt; src_len || src_len - off &lt; <span class="tok-k">sizeof</span>(io_write_t)) <span class="tok-k">return</span> EBADMSG;
 <span class="tok-k">if</span> (nbytes &gt; src_len - off - <span class="tok-k">sizeof</span>(io_write_t)) <span class="tok-k">return</span> EBADMSG;

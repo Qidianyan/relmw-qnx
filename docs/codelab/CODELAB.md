@@ -360,9 +360,8 @@ int robot_io_msg(resmgr_context_t* ctp, io_msg_t* msg, RESMGR_OCB_T* ocb) {
   if (ctp->rcvid == 0) return ENOTSUP;                   // refuse combine messages
   if (msg->i.mgrid != kQnxRobotMgrId) return ENOSYS;     // _IOMGR_PRIVATE_BASE + 0x52
   if (!(ocb->ioflag & _IO_FLAG_WR)) return EPERM;        // _IO_MSG bypasses iofunc_*_verify!
-  if constexpr (std::is_signed_v<decltype(ctp->info.srcmsglen)>) { if (ctp->info.srcmsglen < 0) return EBADMSG; }
-  if constexpr (std::is_signed_v<decltype(ctp->info.dstmsglen)>) { if (ctp->info.dstmsglen < 0) return EMSGSIZE; }
-  if constexpr (std::is_signed_v<decltype(ctp->offset)>) { if (ctp->offset < 0) return EBADMSG; }
+  if (is_negative_len(ctp->info.srcmsglen) || is_negative_len(ctp->offset)) return EBADMSG;
+  if (is_negative_len(ctp->info.dstmsglen)) return EMSGSIZE;
   const size_t src_len = static_cast<size_t>(ctp->info.srcmsglen), dst_len = static_cast<size_t>(ctp->info.dstmsglen);
   const size_t off = static_cast<size_t>(ctp->offset);
   if (off > src_len || src_len - off < sizeof(RobotRequest)) return EBADMSG;

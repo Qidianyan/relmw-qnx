@@ -36,6 +36,16 @@ namespace {
 
 constexpr std::uint16_t kQnxRobotMgrId = _IOMGR_PRIVATE_BASE + 0x52;   // same offset as kRobotMgrId documents
 
+template <typename T>
+inline bool is_negative_len(T v) noexcept {
+  if constexpr (std::is_signed_v<T>) {
+    return v < 0;
+  } else {
+    (void)v;
+    return false;
+  }
+}
+
 class QnxRobotTransport : public RobotTransport {
  public:
   explicit QnxRobotTransport(int fd) : fd_(fd) {}
@@ -63,15 +73,8 @@ int robot_io_msg(resmgr_context_t* ctp, io_msg_t* msg, RESMGR_OCB_T* ocb) {
   if (ctp->rcvid == 0) return ENOTSUP;                               // combine message: refuse (8.0 guidance)
   if (msg->i.mgrid != kQnxRobotMgrId) return ENOSYS;                 // not for us
   if (!(ocb->ioflag & _IO_FLAG_WR)) return EPERM;                    // _IO_MSG has no verify helper: check open mode
-  if constexpr (std::is_signed_v<decltype(ctp->info.srcmsglen)>) {
-    if (ctp->info.srcmsglen < 0) return EBADMSG;
-  }
-  if constexpr (std::is_signed_v<decltype(ctp->info.dstmsglen)>) {
-    if (ctp->info.dstmsglen < 0) return EMSGSIZE;
-  }
-  if constexpr (std::is_signed_v<decltype(ctp->offset)>) {
-    if (ctp->offset < 0) return EBADMSG;
-  }
+  if (is_negative_len(ctp->info.srcmsglen) || is_negative_len(ctp->offset)) return EBADMSG;
+  if (is_negative_len(ctp->info.dstmsglen)) return EMSGSIZE;
   const size_t src_len = static_cast<size_t>(ctp->info.srcmsglen);
   const size_t dst_len = static_cast<size_t>(ctp->info.dstmsglen);
   const size_t off = static_cast<size_t>(ctp->offset);
