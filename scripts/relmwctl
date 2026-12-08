@@ -4,7 +4,8 @@
 # relmwctl - operator CLI for the relmw supervisor control surface.
 #
 #   relmwctl [-m DIR] status | events [N] | fault <none|bump|percep_bias|slippery|random|nominal>
-#            | plan <push_A[,push_B...]> | arm <mw|naive|none> | knock | pause | resume | reset-stats | quit | watch [SECONDS]
+#            | plan <push_A[,push_B...]> | arm <mw|naive|none> | shield <on|off> | policy <scripted|mlp|mlp_q12>
+#            | knock | pause | resume | reset-stats | quit | watch [SECONDS]
 #
 # DIR defaults to $RELMW_MOUNT, else /dev/relmw if it exists, else /tmp/relmw.
 # POSIX sh only: runs under QNX ksh as well as Linux dash/bash.

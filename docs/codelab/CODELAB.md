@@ -296,7 +296,7 @@ Real measured output (`results/host_splus/summary.json`, `TinyMLPPolicy` FP32, `
 | Condition | Arm (`N = 100` paired) | Task Success (95% Wilson CI) | Zero-Intrusion Rate | Total Zone Intrusions | Shield Pulses | Min True Clearance | Mean Sim Steps |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | Nominal | `single_pass` (no shield) | `100/100` (`96.3–100.0%`) | `0/100` (`0.0%`) | `741` | `0` | `-41.99 mm` | `97.55` |
-| Nominal | `corr_aware_retry` (`relmw-qnx`) | **`100/100`** (`96.3–100.0%`) | **`100/100` (`100.0%`)** | **`0`** | `3,372` | **`+6.55 mm`** | `100.80` |
+| Nominal | `corr_aware_retry` (`relmw-qnx`) | **`100/100`** (`96.3–100.0%`) | **`100/100` (`100.0%`)** | **`0`** | `3,373` | **`+6.55 mm`** | `100.80` |
 | Field Faults | `single_pass` (no shield) | `77/100` (`67.8–84.2%`) | `1/100` (`1.0%`) | `762` | `0` | `-41.91 mm` | `123.65` |
 | Field Faults | `naive_retry` (no shield) | `78/100` (`68.9–85.0%`, `p = 1.0`) | `0/100` (`0.0%`) | **`1,345`** *(1.77× worse)* | `0` | `-41.91 mm` | `279.11` |
 | Field Faults | **`corr_aware_retry` (`relmw-qnx`)** | **`93/100`** (**`+16.0 pp`**, McNemar **`p = 0.000145`**) | **`100/100` (`100.0%`)** | **`0`** | **`6,662`** | **`+3.00 mm`** | **`201.84`** (−27.7% vs naive) |
