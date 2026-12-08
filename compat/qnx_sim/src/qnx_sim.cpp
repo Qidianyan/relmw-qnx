@@ -72,13 +72,13 @@ struct Frame {
   uint32_t dstlen = 0;  // MSG: size of the sender's reply buffer
 };
 
-void mkdirs_early(const std::string& path) {
+[[maybe_unused]] void mkdirs_early(const std::string& path) {
   for (size_t i = 1; i < path.size(); ++i)
     if (path[i] == '/') { std::string p = path.substr(0, i); mkdir(p.c_str(), 0755); }
   mkdir(path.c_str(), 0755);
 }
 
-void prep_sock_fd(int fd) {
+[[maybe_unused]] void prep_sock_fd(int fd) {
   if (fd < 0) return;
   int fl = fcntl(fd, F_GETFD);
   if (fl >= 0) fcntl(fd, F_SETFD, fl | FD_CLOEXEC);
